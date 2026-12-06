@@ -747,7 +747,7 @@ function findList(){
   return `<h3>${p.length} poste${p.length>1?'s':''} pour ${esc(F.sp.name)}</h3><div class="sub" style="margin-bottom:6px">${F.stats}</div>`+p.map((x,i)=>`<div class="win" style="grid-template-columns:44px minmax(0,1fr);align-items:start">
    <div><div class="score num" style="background:${scoreCol(x.score)};font-size:20px;padding:6px 0">${x.score}</div><div class="num" style="text-align:center;color:var(--mag);font-weight:700;margin-top:4px" data-fz="${i}" role="button" title="Voir sur la carte">#${i+1}</div></div>
    <div><div><b>${esc(x.name||KIND_FR[x.main])}</b></div>
-    <div class="row" style="gap:4px;margin:3px 0">${x.kinds.map(k=>`<span class="badge">${KIND_FR[k]}</span>`).join('')}${x.depth!=null?`<span class="badge">${r0(x.depth)} m</span>`:''}${x.sub?`<span class="badge">${esc(SUB_FR[x.sub]||x.sub)}</span>`:''}</div>
+    <div class="row" style="gap:4px;margin:3px 0">${x.kinds.filter(k=>x.name||k!==x.main).map(k=>`<span class="badge">${KIND_FR[k]}</span>`).join('')}${x.depth!=null?`<span class="badge">${r0(x.depth)} m</span>`:''}${x.sub?`<span class="badge">${esc(SUB_FR[x.sub]||x.sub)}</span>`:''}</div>
     <ul style="margin:4px 0 6px;padding-left:18px;font-size:13px">${x.reasons.slice(0,4).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
     <div class="row"><button class="btn sm pri" data-fa="${i}">Analyser</button><button class="btn sm" data-fs="${i}">Enregistrer</button></div></div></div>`).join('');
 }

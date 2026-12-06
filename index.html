@@ -41,6 +41,18 @@ header{height:56px;display:flex;align-items:center;gap:12px;padding:0 14px;backg
 .btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--mag);outline-offset:1px}
 main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 56px)}
 #map{height:100%;background:#aad3df}
+.mapwrap{position:relative;height:100%;min-height:0}
+.mapbar{position:absolute;left:8px;right:56px;bottom:26px;z-index:800;display:flex;gap:6px;overflow-x:auto;padding:4px 2px;scrollbar-width:none}
+.mapbar::-webkit-scrollbar{display:none}
+.mchip{flex:none;height:34px;border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:999px;padding:0 12px;font:600 13px Barlow,sans-serif;cursor:pointer;box-shadow:0 2px 8px #0003}
+.mchip.on{background:var(--sea);color:light-dark(#fff,#04181e);border-color:var(--sea)}
+.mchip.base.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
+.mchip.sep{width:1px;padding:0;background:var(--line);box-shadow:none;border:0;cursor:default}
+.locbtn{position:absolute;right:10px;bottom:30px;z-index:800;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--sea);box-shadow:0 2px 8px #0004;cursor:pointer;display:grid;place-items:center}
+.locbtn.on{background:var(--sea);color:#fff}
+.locbtn svg{width:22px;height:22px}
+.why li{margin:4px 0}.why ul{margin:6px 0 0;padding-left:18px}
+.fits{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 aside{background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;overflow:hidden}
 .tabs{display:flex;border-bottom:1px solid var(--line);flex:none}
 .tab{flex:1;border:0;background:none;padding:12px 2px;font-size:14px;font-weight:600;color:var(--mute);cursor:pointer;border-bottom:3px solid transparent}
@@ -122,10 +134,11 @@ h3{font-size:16px;margin:20px 0 8px;font-weight:700}
 <header>
   <div class="logo"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="15" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4 18c4-3 8-3 12 0s8 3 12 0" fill="none" stroke="#c0136c" stroke-width="2.4" stroke-linecap="round"/><path d="M16 4v8" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><span>Étale</span></div>
   <div class="search"><input id="q" type="search" placeholder="Aller à un port, une plage, une ville…" autocomplete="off" aria-label="Rechercher un lieu"><div class="results" id="res"></div></div>
-  <button class="btn" id="locate" title="Me localiser">◎ <span>Ma position</span></button>
+  <button class="btn" id="locate" title="Me localiser">◎ <span>Me localiser</span></button>
 </header>
 <main>
-  <div id="map" aria-label="Carte marine"></div>
+  <div class="mapwrap"><div id="map" aria-label="Carte marine"></div><div class="mapbar" id="mapbar"></div>
+   <button class="locbtn" id="locbtn" title="Me localiser" aria-label="Me localiser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button></div>
   <aside>
     <div class="tabs" role="tablist">
       <button class="tab" role="tab" data-p="cond" aria-selected="true">Conditions</button>
@@ -413,7 +426,7 @@ const SHOMW=(l,max,o={})=>L.tileLayer(`https://services.data.shom.fr/INSPIRE/wmt
 const IGNW=(l,tms,min,max,fmt,o={})=>L.tileLayer(`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${l}&STYLE=normal&TILEMATRIXSET=${tms}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=${fmt}`,{minNativeZoom:min,maxNativeZoom:max,maxZoom:19,...o});
 const carto=()=>L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'});
 const bases={
- 'Carte marine (Shom-IGN)':L.layerGroup([carto(),IGNW('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS','PM_6_16',6,16,'image/png',{attribution:'SCAN Littoral © Shom-IGN · ne pas utiliser pour la navigation'})]),
+ 'Carte marine (Shom-IGN)':L.layerGroup([carto(),IGNW('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS','PM_6_16',6,16,'image/png',{attribution:'© Shom-IGN, non destiné à la navigation'})]),
  'Photo aérienne (IGN)':L.layerGroup([L.tileLayer(esri('World_Imagery'),{maxZoom:19,attribution:'Esri, Maxar'}),IGNW('HR.ORTHOIMAGERY.ORTHOPHOTOS','PM_6_19',6,19,'image/jpeg',{attribution:'© IGN'})]),
  'Plan':carto(),
  'Océan (Esri, large)':L.layerGroup([L.tileLayer(esri('Ocean/World_Ocean_Base'),{maxNativeZoom:10,maxZoom:18,attribution:'Esri, GEBCO, NOAA'}),L.tileLayer(esri('Ocean/World_Ocean_Reference'),{maxNativeZoom:10,maxZoom:18})])
@@ -487,8 +500,9 @@ async function fetchSubstrateEU(lat,lon){
     for(const v of Object.values(p)){const k=subKey(v);if(k)return k}return null}catch(e){return null}
 }
 
-async function selectPoint(lat,lon,spotId=null){
-  S.pt={lat,lon};S.spotId=spotId;S.loading=true;S.data=null;S.depth=S.sub=null;
+async function selectPoint(lat,lon,spotId=null,mine=false){
+  S.pt={lat,lon};S.spotId=spotId;S.mine=mine;S.loading=true;S.data=null;S.depth=S.sub=null;S.why=null;
+  analyzeSpot(lat,lon).then(w=>{if(S.pt.lat===lat&&S.pt.lon===lon){S.why=w;if(!S.loading)renderCond()}}).catch(()=>{});
   try{localStorage.setItem('etale.last',JSON.stringify(S.pt))}catch(e){}
   if(!probe) probe=L.circleMarker([lat,lon],{radius:9,color:'#c0136c',weight:3,fill:false}).addTo(map); else probe.setLatLng([lat,lon]);
   renderCond();renderWin();
@@ -512,8 +526,8 @@ const clamp0=(i,m)=>Math.max(0,Math.min(m,i));
 /* ---------- Conditions ---------- */
 function renderCond(){
   const el=$('#p-cond');
-  if(!S.pt){el.innerHTML=`<div class="empty">${emptyArt}<h2>Clique sur la mer</h2><p>Choisis un point sur la carte pour voir vent, houle, marée, température de l'eau, profondeur et nature du fond, puis les meilleurs créneaux par espèce.</p><p class="sub">Astuce : dans le sélecteur de couches, active « Nature des fonds » et « Relief sous-marin détaillé » pour repérer les têtes de roche, les cassures et les transitions roche/sable. Passe en « Photo aérienne » pour voir l'estran.</p></div>`;return}
-  const head=`<h2>${S.spotId?esc((DB.spots.find(s=>s.id===S.spotId)||{}).name):'Point sélectionné'}</h2><div class="sub">${S.pt.lat.toFixed(4)}, ${S.pt.lon.toFixed(4)}</div>`;
+  if(!S.pt){el.innerHTML=`<div class="empty">${emptyArt}<h2>Clique sur la mer</h2><p><button class="btn pri" onclick="document.getElementById('locbtn').click()">Me localiser</button></p><p>Choisis un point sur la carte pour voir vent, houle, marée, température de l'eau, profondeur et nature du fond, puis les meilleurs créneaux par espèce.</p><p class="sub">Astuce : dans le sélecteur de couches, active « Nature des fonds » et « Relief sous-marin détaillé » pour repérer les têtes de roche, les cassures et les transitions roche/sable. Passe en « Photo aérienne » pour voir l'estran.</p></div>`;return}
+  const head=`<h2>${S.spotId?esc((DB.spots.find(s=>s.id===S.spotId)||{}).name):S.mine?'Ma position':'Point sélectionné'}</h2><div class="sub">${S.pt.lat.toFixed(5)}, ${S.pt.lon.toFixed(5)}${S.mine&&ME.acc?' · précision ± '+r0(ME.acc)+' m':''}</div>`;
   if(S.loading){el.innerHTML=head+`<p><span class="spin"></span> Chargement météo, houle, marée et fond…</p>`;return}
   if(!S.data){el.innerHTML=head+`<p class="alert">${esc(S.err||'Pas de données')}</p>`;return}
   const D=S.data,i=nowIdx(),h=D.hours[i];
@@ -540,12 +554,15 @@ function renderCond(){
     <div class="cell"><div class="k">Courant</div><div class="v num">${h.cur==null?'—':r1(h.cur/1.852)} <small>nd</small></div><div class="sub">${h.curdir==null?'':'vers '+dirName(h.curdir)}</div></div>
   </div>
   ${sun?`<p class="sub" style="margin-top:8px">Lever ${fT(sun.rise)} · coucher ${fT(sun.set)}${nextEx.length?' · '+nextEx.map(e=>`<b>${e.type}</b> ${fT(e.t)}`).join(' · '):''}</p>`:''}
+  <h3>Pourquoi ce spot ?</h3>
+  ${whyHTML()}
   <h3>Marée et houle sur 3 jours</h3>
   <div class="fig" id="tfig"><svg></svg></div>
   <div class="sub"><span style="color:var(--sea)">━</span> hauteur d'eau (modèle) · <span style="color:var(--mag)">┅</span> houle</div>
   <h3>Meilleures opportunités ici</h3>
   ${best.length?best.map(x=>winCard(x.sp,x.w)).join(''):'<p class="sub">Aucun créneau marquant sur 7 jours.</p>'}
   <p class="note">Données : Open-Meteo (vent, pression, houle, température de surface, niveau de la mer modélisé), EMODnet (profondeur), Shom (nature des fonds, cartes), IGN. Cartes non destinées à la navigation. La hauteur d'eau est issue d'un modèle global : pour les horaires et coefficients officiels, se référer au SHOM.</p>`;
+  el.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>viewAs(b.dataset.view));
   $('#bSpot').onclick=()=>spotForm(S.spotId?DB.spots.find(s=>s.id===S.spotId):null);
   $('#bCatch').onclick=()=>catchForm(null,S.spotId);
   el.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{S.sel=b.dataset.sp;showTab('win');renderWin()});
@@ -877,9 +894,92 @@ $('#q').oninput=e=>{clearTimeout(qt);const v=e.target.value.trim();if(v.length<3
 $('#q').onkeydown=async e=>{if(e.key!=='Enter')return;e.preventDefault();clearTimeout(qt);const v=e.target.value.trim();if(v.length<2)return;
   if(!hits.length||$('#res').style.display==='none')await search(v);if(hits[0])goTo(hits[0])};
 document.addEventListener('click',e=>{if(!e.target.closest('.search'))$('#res').style.display='none'});
-$('#locate').onclick=()=>{if(!navigator.geolocation)return toast('Géolocalisation indisponible');navigator.geolocation.getCurrentPosition(p=>{map.setView([p.coords.latitude,p.coords.longitude],13)},()=>toast('Position refusée ou indisponible'),{enableHighAccuracy:true,timeout:10000})};
+/* ---------- Localisation ---------- */
+const ME={watch:null,marker:null,circle:null,lat:null,lon:null,acc:null,first:true};
+function locate(){
+  if(!navigator.geolocation)return toast('Géolocalisation indisponible sur cet appareil');
+  if(ME.watch!=null&&ME.lat!=null){map.setView([ME.lat,ME.lon],Math.max(map.getZoom(),15));selectPoint(ME.lat,ME.lon,null,true);showTab('cond');return}
+  if(ME.watch!=null)return toast('Recherche de ta position…');
+  ME.first=true;toast('Recherche de ta position…');$('#locbtn').classList.add('on');
+  ME.watch=navigator.geolocation.watchPosition(p=>{
+    const {latitude:la,longitude:lo,accuracy:ac}=p.coords;ME.lat=la;ME.lon=lo;ME.acc=ac;
+    if(!ME.marker){ME.circle=L.circle([la,lo],{radius:ac,color:'#1a73e8',weight:1,fillOpacity:.12,interactive:false}).addTo(map);
+      ME.marker=L.circleMarker([la,lo],{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).bindTooltip('Ma position').on('click',ev=>{L.DomEvent.stopPropagation(ev);locate()}).addTo(map)}
+    else{ME.marker.setLatLng([la,lo]);ME.circle.setLatLng([la,lo]).setRadius(ac)}
+    if(ME.first){ME.first=false;map.setView([la,lo],15);selectPoint(la,lo,null,true);showTab('cond')}
+    else if(S.mine&&S.pt&&Math.hypot((S.pt.lat-la)*111320,(S.pt.lon-lo)*111320*Math.cos(la*Math.PI/180))>300)selectPoint(la,lo,null,true);
+    else if(S.mine&&!S.loading)renderCond();
+  },err=>{navigator.geolocation.clearWatch(ME.watch);ME.watch=null;$('#locbtn').classList.remove('on');
+    toast(err.code===1?'Localisation refusée : autorise-la pour ce site dans ton navigateur':'Position indisponible pour le moment')},
+  {enableHighAccuracy:true,maximumAge:15000,timeout:20000});
+}
+$('#locbtn').onclick=locate;$('#locate').onclick=locate;
+
+/* ---------- Bandeau de cartes ---------- */
+const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['base','Plan','Plan'],['sep'],
+ ['ov','Fonds','Nature des fonds (Shom)'],['ov','Relief','Relief sous-marin détaillé (Shom, Litto3D)'],['ov','Profondeurs','Profondeurs (EMODnet)'],['ov','Épaves','Épaves et obstructions (Shom)'],['ov','Courants','Courants max. (Shom)'],['ov','Limites pêche','Limites de pêche (Shom)'],['ov','Balisage','Balisage (OpenSeaMap)']];
+function renderBar(){
+  $('#mapbar').innerHTML=BAR.map((b,i)=>b[0]==='sep'?'<span class="mchip sep"></span>':`<button class="mchip ${b[0]==='base'?'base':''} ${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])?'on':''}" data-i="${i}" aria-pressed="${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])}">${b[1]}</button>`).join('');
+  $('#mapbar').querySelectorAll('[data-i]').forEach(x=>x.onclick=ev=>{ev.stopPropagation();const b=BAR[+x.dataset.i];b[0]==='base'?setBase(b[2]):toggleOv(b[2])});
+}
+function setBase(n){Object.entries(bases).forEach(([k,l])=>{if(k!==n&&map.hasLayer(l))map.removeLayer(l)});if(!map.hasLayer(bases[n]))bases[n].addTo(map);renderBar()}
+function toggleOv(n,on){const l=overlays[n],has=map.hasLayer(l);if(on===undefined)on=!has;if(on&&!has)l.addTo(map);if(!on&&has)map.removeLayer(l);renderBar()}
+map.on('baselayerchange overlayadd overlayremove',renderBar);
+L.DomEvent.disableClickPropagation($('#mapbar'));L.DomEvent.disableScrollPropagation($('#mapbar'));L.DomEvent.disableClickPropagation($('#locbtn'));
+function viewAs(v){
+  if(!S.pt)return;const z=Math.max(map.getZoom(),v==='photo'?17:15);map.setView([S.pt.lat,S.pt.lon],z);
+  if(v==='photo'){setBase('Photo aérienne (IGN)')}
+  if(v==='marine'){setBase('Carte marine (Shom-IGN)')}
+  if(v==='relief'){setBase('Carte marine (Shom-IGN)');toggleOv('Relief sous-marin détaillé (Shom, Litto3D)',true);toggleOv('Profondeurs (EMODnet)',true)}
+  if(v==='fonds'){toggleOv('Nature des fonds (Shom)',true)}
+  if(v==='courants'){toggleOv('Courants max. (Shom)',true);map.setZoom(Math.min(z,12))}
+}
+
+/* ---------- Pourquoi ce spot ? ---------- */
+async function ndfAt(lat,lon){
+  const d=.0008,u=`https://services.data.shom.fr/INSPIRE/wms/v?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=NDF_BDD_WLD_WGS84G_WMS&query_layers=NDF_BDD_WLD_WGS84G_WMS&styles=&crs=EPSG:4326&bbox=${lat-d},${lon-d},${lat+d},${lon+d}&width=11&height=11&i=5&j=5&info_format=application/json&feature_count=1`;
+  try{const j=await getJSON(u);const t=j.features&&j.features[0]&&j.features[0].properties.typelem;if(!t||!/^NF/.test(t))return null;const c=t.slice(2).toUpperCase();return {k:NDF_K[c[0]]||null,txt:(NDF_W[c[0]]||t)}}catch(e){return null}
+}
+async function wrecksNear(lat,lon){
+  const d=.006,u=`https://services.data.shom.fr/INSPIRE/wms/v?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=EPAVES_BDD_WLD_WGS84G_WMS&query_layers=EPAVES_BDD_WLD_WGS84G_WMS&styles=&crs=EPSG:4326&bbox=${lat-d},${lon-d},${lat+d},${lon+d}&width=9&height=9&i=4&j=4&info_format=application/json&feature_count=10`;
+  try{const j=await getJSON(u);return (j.features||[]).length}catch(e){return null}
+}
+async function profile(a,b){try{const arr=await getJSON(`https://rest.emodnet-bathymetry.eu/depth_profile?geom=LINESTRING(${a[1].toFixed(5)}%20${a[0].toFixed(5)},${b[1].toFixed(5)}%20${b[0].toFixed(5)})`);return Array.isArray(arr)?arr.map(Number):null}catch(e){return null}}
+async function analyzeSpot(lat,lon){
+  const R=400,dLa=R/111320,dLo=R/(111320*Math.cos(lat*Math.PI/180)),r2=250/111320,r2o=250/(111320*Math.cos(lat*Math.PI/180));
+  const ring=[[0,0],[1,0],[-1,0],[0,1],[0,-1],[.7,.7],[.7,-.7],[-.7,.7],[-.7,-.7]].map(([a,b])=>ndfAt(lat+a*r2,lon+b*r2o));
+  const [pEW,pNS,wr,...subs]=await Promise.all([profile([lat,lon-dLo],[lat,lon+dLo]),profile([lat-dLa,lon],[lat+dLa,lon]),wrecksNear(lat,lon),...ring]);
+  let dmin=Infinity,dmax=-Infinity,drop=0;
+  for(const p of [pEW,pNS]){if(!p||p.length<3)continue;const step=2*R/(p.length-1),k=Math.max(1,Math.round(100/step));
+    p.forEach(v=>{if(v<0){dmin=Math.min(dmin,-v);dmax=Math.max(dmax,-v)}});
+    for(let i=0;i+k<p.length;i++){const a=p[i],b=p[i+k];if(a<0&&b<0)drop=Math.max(drop,Math.abs(a-b)*100/(k*step))}}
+  const land=[pEW,pNS].some(p=>p&&p.some(v=>v>=0));
+  const kinds=[...new Set(subs.filter(Boolean).map(x=>x.txt))];
+  return {dmin:isFinite(dmin)?dmin:null,dmax:isFinite(dmax)?dmax:null,drop,land,center:subs[0],kinds,wrecks:wr};
+}
+function whyHTML(){
+  if(!S.why)return '<p class="sub"><span class="spin"></span> Analyse du relief, du fond et des épaves autour du point…</p>';
+  const w=S.why,depth=S.depth,b=[];
+  if(w.dmin!=null&&w.dmax-w.dmin>=3)b.push(`<b>Relief marqué</b> : le fond passe de ${r0(w.dmin)} à ${r0(w.dmax)} m dans un rayon de 400 m${w.drop>=3?` (jusqu'à ${r0(w.drop)} m de dénivelé pour 100 m)`:''}. Les cassures et tombants concentrent les petits poissons, et les prédateurs (bar, lieu jaune) chassent le long.`);
+  else if(w.dmin!=null)b.push(`<b>Fond plutôt plat</b> autour de ${r0(depth??w.dmin)} m. Favorable aux poissons plats (sole, plie) et à la seiche ; moins aux prédateurs, sauf s'il y a une veine de courant.`);
+  if(w.kinds.length>1)b.push(`<b>Transition de fonds</b> : ${w.kinds.map(esc).join(', ')} dans un rayon de 250 m. Les lisières roche/sable sont des zones de chasse : les proies vivent dans un milieu, les prédateurs patrouillent la frontière.`);
+  else if(w.kinds.length===1)b.push(`<b>Fond homogène</b> : ${esc(w.kinds[0])} tout autour.${w.kinds[0]==='roche'?' La roche abrite crabes et petits poissons : poste à bar, lieu, vieille, dorade.':w.kinds[0]==='sable'?' Le sable abrite lançons, vers et coquillages : sole, plie, bar en maraude, seiche au printemps.':''}`);
+  if(w.wrecks)b.push(`<b>${w.wrecks>1?w.wrecks+' épaves ou obstructions':'Une épave ou obstruction'}</b> à quelques centaines de mètres. Les épaves sont des récifs artificiels : lieu jaune, congre, bar, tacaud. Attention aux accroches.`);
+  const curMax=S.data?Math.max(0,...S.data.hours.map(h=>h.cur||0))/1.852:null;
+  if(curMax&&curMax>=.8)b.push(`<b>Courant</b> jusqu'à ${r1(curMax)} nd au pic de marée cette semaine. Le courant amène la nourriture : pêche plutôt les heures de courant que l'étale.`);
+  if(w.land&&w.dmin!=null&&w.dmin<4)b.push(`<b>Accessible du bord</b> : faible profondeur près de la côte. À pêcher plutôt à marée montante, quand l'eau recouvre l'estran.`);
+  const subK=S.sub;
+  const fits=SPECIES.map(P).map(sp=>{const d=depth??w.dmin;if(d==null)return null;const df=Core.trap(d,[sp.depth[0]*.6,sp.depth[0],sp.depth[1],sp.depth[1]*1.4],0)||0;
+    const hf=subK&&sp.hab[subK]!=null?.5+.5*sp.hab[subK]:.8;const st=sp.struct==='cassure'?(w.drop>=3||w.kinds.length>1?1:.7):sp.struct==='plat'?(w.drop<3?1:.7):.9;
+    return {sp,v:Math.round(df*hf*st*100)}}).filter(x=>x&&x.v>=45).sort((a,b)=>b.v-a.v).slice(0,4);
+  return `<div class="why">${b.length?'<ul>'+b.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p class="sub">Pas de structure marquante détectée ici (données de relief ou de fond absentes).</p>'}
+   ${fits.length?`<div class="sub" style="margin-top:8px">Espèces adaptées à ce poste (profondeur, fond, structure) :</div><div class="fits">${fits.map(f=>`<span class="badge" title="${f.v}/100">${esc(f.sp.name)} · ${f.v}</span>`).join('')}</div>`:''}
+   <div class="sub" style="margin-top:10px">Voir le spot sur :</div>
+   <div class="row" style="margin-top:6px"><button class="btn sm" data-view="photo">Photo aérienne</button><button class="btn sm" data-view="relief">Relief</button><button class="btn sm" data-view="fonds">Nature des fonds</button><button class="btn sm" data-view="courants">Courants</button><button class="btn sm" data-view="marine">Carte marine</button></div></div>`;
+}
 
 /* ---------- Démarrage ---------- */
+renderBar();
 if(SANDBOX){const b=document.createElement('div');b.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:4000;background:#c0136c;color:#fff;padding:12px 16px;border-radius:10px;font-weight:500;box-shadow:0 8px 24px #0005';
   b.innerHTML='Cet aperçu bloque les connexions (météo, recherche, profondeurs). Télécharge le fichier <b>etale.html</b> puis ouvre-le en double-cliquant dessus : il s\'ouvrira dans ton navigateur (Chrome, Edge, Firefox ou Safari).';document.body.appendChild(b)}
 drawMarkers();renderCond();renderWin();renderLog();

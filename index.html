@@ -960,7 +960,8 @@ async function analyzeSpot(lat,lon){
 function whyHTML(){
   if(!S.why)return '<p class="sub"><span class="spin"></span> Analyse du relief, du fond et des épaves autour du point…</p>';
   const w=S.why,depth=S.depth,b=[];
-  if(w.dmin!=null&&w.dmax-w.dmin>=3)b.push(`<b>Relief marqué</b> : le fond passe de ${r0(w.dmin)} à ${r0(w.dmax)} m dans un rayon de 400 m${w.drop>=3?` (jusqu'à ${r0(w.drop)} m de dénivelé pour 100 m)`:''}. Les cassures et tombants concentrent les petits poissons, et les prédateurs (bar, lieu jaune) chassent le long.`);
+  if(w.dmin!=null&&(w.dmax-w.dmin>=6||w.drop>=4))b.push(`<b>Relief marqué</b> : le fond passe de ${r0(w.dmin)} à ${r0(w.dmax)} m dans un rayon de 400 m${w.drop>=3?` (jusqu'à ${r0(w.drop)} m de dénivelé pour 100 m)`:''}. Les cassures et tombants concentrent les petits poissons, et les prédateurs (bar, lieu jaune) chassent le long.`);
+  else if(w.dmin!=null&&w.dmax-w.dmin>=2)b.push(`<b>Léger relief</b> : de ${r0(w.dmin)} à ${r0(w.dmax)} m dans un rayon de 400 m. Pas de vraie cassure, mais les petites dénivellations et chenaux guident les poissons à la marée.`);
   else if(w.dmin!=null)b.push(`<b>Fond plutôt plat</b> autour de ${r0(depth??w.dmin)} m. Favorable aux poissons plats (sole, plie) et à la seiche ; moins aux prédateurs, sauf s'il y a une veine de courant.`);
   if(w.kinds.length>1)b.push(`<b>Transition de fonds</b> : ${w.kinds.map(esc).join(', ')} dans un rayon de 250 m. Les lisières roche/sable sont des zones de chasse : les proies vivent dans un milieu, les prédateurs patrouillent la frontière.`);
   else if(w.kinds.length===1)b.push(`<b>Fond homogène</b> : ${esc(w.kinds[0])} tout autour.${w.kinds[0]==='roche'?' La roche abrite crabes et petits poissons : poste à bar, lieu, vieille, dorade.':w.kinds[0]==='sable'?' Le sable abrite lançons, vers et coquillages : sole, plie, bar en maraude, seiche au printemps.':''}`);
@@ -970,7 +971,7 @@ function whyHTML(){
   if(w.land&&w.dmin!=null&&w.dmin<4)b.push(`<b>Accessible du bord</b> : faible profondeur près de la côte. À pêcher plutôt à marée montante, quand l'eau recouvre l'estran.`);
   const subK=S.sub;
   const fits=SPECIES.map(P).map(sp=>{const d=depth??w.dmin;if(d==null)return null;const df=Core.trap(d,[sp.depth[0]*.6,sp.depth[0],sp.depth[1],sp.depth[1]*1.4],0)||0;
-    const hf=subK&&sp.hab[subK]!=null?.5+.5*sp.hab[subK]:.8;const st=sp.struct==='cassure'?(w.drop>=3||w.kinds.length>1?1:.7):sp.struct==='plat'?(w.drop<3?1:.7):.9;
+    const hf=subK&&sp.hab[subK]!=null?.5+.5*sp.hab[subK]:.8;const st=sp.struct==='cassure'?(w.drop>=4||w.dmax-w.dmin>=6||w.kinds.length>1||w.wrecks?1:.7):sp.struct==='plat'?(w.drop<4?1:.7):.9;
     return {sp,v:Math.round(df*hf*st*100)}}).filter(x=>x&&x.v>=45).sort((a,b)=>b.v-a.v).slice(0,4);
   return `<div class="why">${b.length?'<ul>'+b.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p class="sub">Pas de structure marquante détectée ici (données de relief ou de fond absentes).</p>'}
    ${fits.length?`<div class="sub" style="margin-top:8px">Espèces adaptées à ce poste (profondeur, fond, structure) :</div><div class="fits">${fits.map(f=>`<span class="badge" title="${f.v}/100">${esc(f.sp.name)} · ${f.v}</span>`).join('')}</div>`:''}

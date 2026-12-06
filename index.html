@@ -927,7 +927,7 @@ function toggleOv(n,on){const l=overlays[n],has=map.hasLayer(l);if(on===undefine
 map.on('baselayerchange overlayadd overlayremove',renderBar);
 L.DomEvent.disableClickPropagation($('#mapbar'));L.DomEvent.disableScrollPropagation($('#mapbar'));L.DomEvent.disableClickPropagation($('#locbtn'));
 function viewAs(v){
-  if(!S.pt)return;const z=Math.max(map.getZoom(),v==='photo'?17:15);map.setView([S.pt.lat,S.pt.lon],z);
+  if(!S.pt)return;if(innerWidth<860)document.querySelector('.mapwrap').scrollIntoView({behavior:'smooth',block:'start'});const z=Math.max(map.getZoom(),v==='photo'?17:15);map.setView([S.pt.lat,S.pt.lon],z);
   if(v==='photo'){setBase('Photo aérienne (IGN)')}
   if(v==='marine'){setBase('Carte marine (Shom-IGN)')}
   if(v==='relief'){setBase('Carte marine (Shom-IGN)');toggleOv('Relief sous-marin détaillé (Shom, Litto3D)',true);toggleOv('Profondeurs (EMODnet)',true)}

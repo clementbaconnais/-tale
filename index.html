@@ -409,22 +409,33 @@ const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=index
 /* ---------- Carte ---------- */
 const map=L.map('map',{zoomControl:true,worldCopyJump:true}).setView([49.6,-1.6],7);
 const esri=p=>`https://server.arcgisonline.com/ArcGIS/rest/services/${p}/MapServer/tile/{z}/{y}/{x}`;
+const SHOMW=(l,max,o={})=>L.tileLayer(`https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&request=GetTile&version=1.0.0&layer=${l}&style=normal&tilematrixset=3857&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/png`,{maxNativeZoom:max,maxZoom:19,attribution:'© Shom',...o});
+const IGNW=(l,tms,min,max,fmt,o={})=>L.tileLayer(`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${l}&STYLE=normal&TILEMATRIXSET=${tms}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=${fmt}`,{minNativeZoom:min,maxNativeZoom:max,maxZoom:19,...o});
+const carto=()=>L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'});
 const bases={
- 'Plan + profondeurs':L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'}),
- 'Océan (Esri, large)':L.layerGroup([L.tileLayer(esri('Ocean/World_Ocean_Base'),{maxNativeZoom:10,maxZoom:18,attribution:'Esri, GEBCO, NOAA'}),L.tileLayer(esri('Ocean/World_Ocean_Reference'),{maxNativeZoom:10,maxZoom:18})]),
- 'Satellite (estran, roches)':L.tileLayer(esri('World_Imagery'),{maxZoom:19,attribution:'Esri, Maxar'}),
+ 'Carte marine (Shom-IGN)':L.layerGroup([carto(),IGNW('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS','PM_6_16',6,16,'image/png',{attribution:'SCAN Littoral © Shom-IGN · ne pas utiliser pour la navigation'})]),
+ 'Photo aérienne (IGN)':L.layerGroup([L.tileLayer(esri('World_Imagery'),{maxZoom:19,attribution:'Esri, Maxar'}),IGNW('HR.ORTHOIMAGERY.ORTHOPHOTOS','PM_6_19',6,19,'image/jpeg',{attribution:'© IGN'})]),
+ 'Plan':carto(),
+ 'Océan (Esri, large)':L.layerGroup([L.tileLayer(esri('Ocean/World_Ocean_Base'),{maxNativeZoom:10,maxZoom:18,attribution:'Esri, GEBCO, NOAA'}),L.tileLayer(esri('Ocean/World_Ocean_Reference'),{maxNativeZoom:10,maxZoom:18})])
 };
 const wms=(url,layers,o={})=>L.tileLayer.wms(url,{layers,format:'image/png',transparent:true,version:'1.1.1',...o});
+const RELIEF=['MNT_ATL100m_HOMONIM_PBMA_3857_WMTS',13,'MNT_COTIER_GNB_PAPI_SM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_PERTUIS_HOMONIM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_ILE_DE_RE_5m_PBMA_3857_WMTS',15,'MNT_COTIER_ARCACHON_HOMONIM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_GIRONDE_AVAL_20m_PBMA_3857_WMTS',15,'MNT_COTIER_DETROIT_PDC_20m_PBMA_WMTS_3857',15,'MNT_COTIER_BAIE_SJL_TANDEM_20m_3857_WMTS',15,'MNT_COTIER_PORT_SM_PAPI_SM_5m_PBMA_3857_WMTS',15,
+ 'L3D_MAR_NHDF_2016_2018_PYR_3857_WMTS',17,'L3D_MAR_MORBIHAN_2015_PYR_3857_WMTS',17,'L3D_MAR_PNMI_2012_PYR_3857_WMTS',17,'LITTO3D_FINISTR_2014_PYR_3857_WMTS',17,'LITTO3D_BZH_2018_2021_PYR_3857_WMTS',17,'LITTO3D_NAQ_2020_2022_PYR_PNG_3857_WMTS',17,'L3D_LIDAR_RANCE_2019_WMTS_3857',17,'L3D_LIDAR_ROCHES_DOUVRES_BARNOUIC_2022_WMTS_3857',17,'MNT_MED100m_GDL_CA_HOMONIM_PBMA_3857_WMTS',13,'LITTO3D_PACA_2015_PYR_3857_WMTS',17,'L3D_LIDAR_CORSE_2017_2018_PYR_3857_WMTS',17];
+const relief=L.layerGroup();for(let i=0;i<RELIEF.length;i+=2)SHOMW(RELIEF[i],RELIEF[i+1],{opacity:.75}).addTo(relief);
 const overlays={
  'Balisage (OpenSeaMap)':L.tileLayer('https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png',{maxZoom:18,attribution:'OpenSeaMap'}),
+ 'Épaves et obstructions (Shom)':SHOMW('EPAVES_PYR-PNG_WLD_3857_WMTS',17),
+ 'Nature des fonds (Shom)':SHOMW('NDF_PYR-PNG_WLD_3857_WMTS',13,{opacity:.6}),
+ 'Relief sous-marin détaillé (Shom, Litto3D)':relief,
  'Profondeurs (EMODnet)':wms('https://ows.emodnet-bathymetry.eu/wms','emodnet:mean_multicolour',{opacity:.55,attribution:'EMODnet Bathymetry'}),
  'Isobathes (EMODnet)':wms('https://ows.emodnet-bathymetry.eu/wms','emodnet:contours',{opacity:.9}),
- 'Nature des fonds (EUSeaMap)':wms('https://ows.emodnet-seabedhabitats.eu/geoserver/emodnet_view/wms','eusm2023_subs_group',{opacity:.5,attribution:'EMODnet Seabed Habitats'}),
+ 'Courants max. (Shom)':SHOMW('COURANTS2D_WMTS_VMAX_3857',13,{opacity:.6}),
+ 'Limites de pêche (Shom)':SHOMW('LIMITES_PECHE_PYR_PNG_3857',17),
  'Mes spots':L.layerGroup(),
  'Mes prises':L.layerGroup()
 };
-bases['Plan + profondeurs'].addTo(map);overlays['Profondeurs (EMODnet)'].addTo(map);
-overlays['Balisage (OpenSeaMap)'].addTo(map);overlays['Mes spots'].addTo(map);overlays['Mes prises'].addTo(map);
+bases['Carte marine (Shom-IGN)'].addTo(map);
+overlays['Balisage (OpenSeaMap)'].addTo(map);overlays['Épaves et obstructions (Shom)'].addTo(map);overlays['Mes spots'].addTo(map);overlays['Mes prises'].addTo(map);
 L.control.layers(bases,overlays,{collapsed:innerWidth<860}).addTo(map);
 L.control.scale({imperial:false}).addTo(map);
 const pinIcon=L.divIcon({className:'pin',iconSize:[18,18],iconAnchor:[9,18]});
@@ -458,7 +469,18 @@ function subKey(txt){
   if(/coarse/.test(t))return'grossier'; if(/mixed/.test(t))return'mixte'; if(/mud/.test(t)&&!/muddy sand/.test(t))return'vase';
   if(/sand/.test(t))return'sable'; return null;
 }
+const NDF_W={R:'roche',C:'cailloutis',G:'gravier',S:'sable',V:'vase',M:'maërl',K:'coquillages',Q:'coquillages',P:'galets',A:'argile',L:'limon'};
+const NDF_K={R:'roche',C:'grossier',G:'grossier',P:'grossier',S:'sable',V:'vase',A:'vase',L:'vase',M:'biogenique',K:'biogenique',Q:'biogenique'};
 async function fetchSubstrate(lat,lon){
+  const d=.002,u=`https://services.data.shom.fr/INSPIRE/wms/v?service=WMS&version=1.3.0&request=GetFeatureInfo&layers=NDF_BDD_WLD_WGS84G_WMS&query_layers=NDF_BDD_WLD_WGS84G_WMS&styles=&crs=EPSG:4326&bbox=${lat-d},${lon-d},${lat+d},${lon+d}&width=101&height=101&i=50&j=50&info_format=application/json&feature_count=1`;
+  try{const j=await getJSON(u);const t=j.features&&j.features[0]&&j.features[0].properties.typelem;
+    if(t&&/^NF/.test(t)){const c=t.slice(2).toUpperCase().split('');const words=c.map(x=>NDF_W[x]).filter(Boolean);
+      fetchSubstrate.last={txt:words.length?words[0][0].toUpperCase()+words[0].slice(1)+(words.length>1?' + '+words.slice(1).join(' + '):''):t,src:'Shom, cartes 1:50 000'};
+      const k=NDF_K[c[0]];if(k)return k}}catch(e){}
+  fetchSubstrate.last=null;
+  return fetchSubstrateEU(lat,lon);
+}
+async function fetchSubstrateEU(lat,lon){
   const d=.002,bb=[lon-d,lat-d,lon+d,lat+d].join(',');
   const u=`https://ows.emodnet-seabedhabitats.eu/geoserver/emodnet_view/wms?service=WMS&version=1.1.1&request=GetFeatureInfo&layers=eusm2023_subs_group&query_layers=eusm2023_subs_group&styles=&srs=EPSG:4326&bbox=${bb}&width=101&height=101&x=50&y=50&info_format=application/json&feature_count=1`;
   try{const j=await getJSON(u);const p=j.features&&j.features[0]&&j.features[0].properties;if(!p)return null;
@@ -473,7 +495,7 @@ async function selectPoint(lat,lon,spotId=null){
   try{
     const [data,depth,sub]=await Promise.all([fetchConditions(lat,lon),fetchDepth(lat,lon),fetchSubstrate(lat,lon)]);
     if(S.pt.lat!==lat||S.pt.lon!==lon) return;
-    S.data=data;S.depth=depth;S.sub=sub;
+    S.data=data;S.depth=depth;S.sub=sub;S.subInfo=fetchSubstrate.last||(sub?{txt:SUB_FR[sub],src:'EUSeaMap'}:null);
   }catch(e){S.err=(SANDBOX?'Le fichier est ouvert dans un aperçu qui bloque Internet. ':'Impossible de charger la météo')+' ('+(e&&e.message||e)+').'}
   S.loading=false;renderCond();renderWin();
 }
@@ -490,7 +512,7 @@ const clamp0=(i,m)=>Math.max(0,Math.min(m,i));
 /* ---------- Conditions ---------- */
 function renderCond(){
   const el=$('#p-cond');
-  if(!S.pt){el.innerHTML=`<div class="empty">${emptyArt}<h2>Clique sur la mer</h2><p>Choisis un point sur la carte pour voir vent, houle, marée, température de l'eau, profondeur et nature du fond, puis les meilleurs créneaux par espèce.</p><p class="sub">Astuce : active « Nature des fonds » et « Profondeurs » dans le sélecteur de couches pour repérer les cassures et transitions roche/sable.</p></div>`;return}
+  if(!S.pt){el.innerHTML=`<div class="empty">${emptyArt}<h2>Clique sur la mer</h2><p>Choisis un point sur la carte pour voir vent, houle, marée, température de l'eau, profondeur et nature du fond, puis les meilleurs créneaux par espèce.</p><p class="sub">Astuce : dans le sélecteur de couches, active « Nature des fonds » et « Relief sous-marin détaillé » pour repérer les têtes de roche, les cassures et les transitions roche/sable. Passe en « Photo aérienne » pour voir l'estran.</p></div>`;return}
   const head=`<h2>${S.spotId?esc((DB.spots.find(s=>s.id===S.spotId)||{}).name):'Point sélectionné'}</h2><div class="sub">${S.pt.lat.toFixed(4)}, ${S.pt.lon.toFixed(4)}</div>`;
   if(S.loading){el.innerHTML=head+`<p><span class="spin"></span> Chargement météo, houle, marée et fond…</p>`;return}
   if(!S.data){el.innerHTML=head+`<p class="alert">${esc(S.err||'Pas de données')}</p>`;return}
@@ -514,7 +536,7 @@ function renderCond(){
     <div class="cell"><div class="k">Pression</div><div class="v num">${r0(h.press)} <small>hPa</small></div><div class="sub">${h.dp==null?'':(h.dp>0?'+':'')+r1(h.dp)+' hPa/3 h'}</div></div>
     <div class="cell"><div class="k">Lune</div><div class="v num" style="font-size:17px">${h.moon.name}</div><div class="sub">${Math.round(h.moon.illum*100)} % éclairée</div></div>
     <div class="cell"><div class="k">Profondeur</div><div class="v num">${S.depth==null?'—':r0(S.depth)} <small>m</small></div><div class="sub">EMODnet, moyenne</div></div>
-    <div class="cell"><div class="k">Fond</div><div class="v num" style="font-size:17px">${S.sub?SUB_FR[S.sub]:'—'}</div><div class="sub">EUSeaMap</div></div>
+    <div class="cell"><div class="k">Fond</div><div class="v num" style="font-size:17px">${S.subInfo?esc(S.subInfo.txt):'—'}</div><div class="sub">${S.subInfo?esc(S.subInfo.src):'non renseigné'}</div></div>
     <div class="cell"><div class="k">Courant</div><div class="v num">${h.cur==null?'—':r1(h.cur/1.852)} <small>nd</small></div><div class="sub">${h.curdir==null?'':'vers '+dirName(h.curdir)}</div></div>
   </div>
   ${sun?`<p class="sub" style="margin-top:8px">Lever ${fT(sun.rise)} · coucher ${fT(sun.set)}${nextEx.length?' · '+nextEx.map(e=>`<b>${e.type}</b> ${fT(e.t)}`).join(' · '):''}</p>`:''}
@@ -523,7 +545,7 @@ function renderCond(){
   <div class="sub"><span style="color:var(--sea)">━</span> hauteur d'eau (modèle) · <span style="color:var(--mag)">┅</span> houle</div>
   <h3>Meilleures opportunités ici</h3>
   ${best.length?best.map(x=>winCard(x.sp,x.w)).join(''):'<p class="sub">Aucun créneau marquant sur 7 jours.</p>'}
-  <p class="note">Données : Open-Meteo (vent, pression, houle, température de surface, niveau de la mer modélisé), EMODnet (profondeur, fonds). La hauteur d'eau est issue d'un modèle global : pour les horaires et coefficients officiels, se référer au SHOM.</p>`;
+  <p class="note">Données : Open-Meteo (vent, pression, houle, température de surface, niveau de la mer modélisé), EMODnet (profondeur), Shom (nature des fonds, cartes), IGN. Cartes non destinées à la navigation. La hauteur d'eau est issue d'un modèle global : pour les horaires et coefficients officiels, se référer au SHOM.</p>`;
   $('#bSpot').onclick=()=>spotForm(S.spotId?DB.spots.find(s=>s.id===S.spotId):null);
   $('#bCatch').onclick=()=>catchForm(null,S.spotId);
   el.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{S.sel=b.dataset.sp;showTab('win');renderWin()});

@@ -348,6 +348,70 @@ function windows(hours,sp,ctx,from){
   return out.sort((a,b)=>b.peak.s-a.peak.s).slice(0,6);
 }
 
+
+/* ---------- Moteur de suggestion de spots ----------
+   ctx = {grid:{lats,lons,z,cell,sub}, wrecks:[{lat,lon,kind,name,type,len,depth}], beacons:[{lat,lon,name,type}], topo:[{lat,lon,name}]} */
+const STRUCT_W={
+  cassure:{epave:1,obstruction:.85,hautfond:1,cassure:.9,lisiere:.9,danger:.8,topo:.75,plat:.35},
+  plat:{epave:.55,obstruction:.45,hautfond:.5,cassure:.55,lisiere:.85,danger:.4,topo:.5,plat:1},
+  any:{epave:.9,obstruction:.75,hautfond:.9,cassure:.9,lisiere:.8,danger:.7,topo:.7,plat:.6}};
+function suggest(ctx,sp){
+  const g=ctx.grid,cands=[];if(!g)return [];
+  const {lats,lons,z,cell,sub}=g,R=lats.length,C=lons.length;
+  const idx=(lat,lon)=>[Math.max(0,Math.min(R-1,Math.round((lat-lats[0])/((lats[R-1]-lats[0])/(R-1)||1)))),Math.max(0,Math.min(C-1,Math.round((lon-lons[0])/((lons[C-1]-lons[0])/(C-1)||1))))];
+  const dep=(r,c)=>{const v=z[r]&&z[r][c];return v==null||v>=0?null:-v};
+  const slopeAt=(r,c)=>{if(r<1||c<1||r>R-2||c>C-2)return 0;const a=[z[r][c-1],z[r][c+1],z[r-1][c],z[r+1][c]];if(a.some(x=>x==null))return 0;const w=a.map(x=>Math.min(0,x));return Math.hypot((w[1]-w[0])/(2*cell),(w[3]-w[2])/(2*cell))*100};
+  const add=(r,c,kind,strength,label,extra={})=>cands.push({lat:extra.lat??lats[r],lon:extra.lon??lons[c],r,c,kind,strength:clamp(strength),label,...extra});
+  // 1. épaves et obstructions
+  for(const w of ctx.wrecks||[]){const [r,c]=idx(w.lat,w.lon);if(w.lat<lats[0]||w.lat>lats[R-1]||w.lon<lons[0]||w.lon>lons[C-1])continue;
+    const d=dep(r,c);const what=w.kind==='obstrn'?'Obstruction':'Épave'+(w.name?' « '+w.name+' »':'');
+    const info=[w.type,w.len?w.len+' m':null,w.depth!=null?'à '+Math.round(w.depth*10)/10+' m sous la surface':null].filter(Boolean).join(', ');
+    add(r,c,w.kind==='obstrn'?'obstruction':'epave',w.prec>=500?.6:1,`${what}${info?' ('+info+')':''} : récif artificiel qui abrite crabes, petits poissons et prédateurs.${w.prec>=500?' Position approximative (± '+Math.round(w.prec)+' m).':''}`,{lat:w.lat,lon:w.lon,name:w.name||null,depthOverride:w.depth!=null&&d==null?w.depth:null})}
+  // 2. hauts-fonds et 3. cassures (sur la grille)
+  const pin=[],drop=[];
+  for(let r=3;r<R-3;r++)for(let c=3;c<C-3;c++){const d=dep(r,c);if(d==null)continue;
+    let ring=[],ok=true,minIn=d;for(let i=-3;i<=3;i++)for(let j=-3;j<=3;j++){const k=Math.max(Math.abs(i),Math.abs(j));const v=dep(r+i,c+j);if(v==null){ok=false;continue}if(k<=1)minIn=Math.min(minIn,v);if(k===3)ring.push(v)}
+    if(ok&&d<=minIn){const m=ring.reduce((a,b)=>a+b,0)/ring.length;if(m-d>=2)pin.push([m-d,r,c,m])}
+    const sl=slopeAt(r,c);if(sl>=4)drop.push([sl,r,c])}
+  const nms=(arr,rad,max)=>{arr.sort((a,b)=>b[0]-a[0]);const out=[];for(const x of arr){if(out.length>=max)break;if(out.some(o=>Math.hypot(o[1]-x[1],o[2]-x[2])<rad))continue;out.push(x)}return out};
+  for(const [h,r,c,m] of nms(pin,5,10))add(r,c,'hautfond',h/6,`Haut-fond : remonte à ${Math.round(dep(r,c))} m au milieu de fonds de ${Math.round(m)} m. Le courant s'y accélère et concentre les proies.`);
+  for(const [sl,r,c] of nms(drop,5,10)){let lo=Infinity,hi=-Infinity;for(let i=-2;i<=2;i++)for(let j=-2;j<=2;j++){const v=dep(r+i,c+j);if(v!=null){lo=Math.min(lo,v);hi=Math.max(hi,v)}}
+    add(r,c,'cassure',sl/10,`Cassure : pente de ${Math.round(sl)} % (de ${Math.round(lo)} à ${Math.round(hi)} m). Les prédateurs chassent le long du tombant.`)}
+  // 4. lisières roche / sédiment et 5. plateaux sableux
+  if(sub){const lis=[],flat=[];
+    for(let r=1;r<R-1;r++)for(let c=1;c<C-1;c++){const k=sub[r][c],d=dep(r,c);if(!k||d==null)continue;
+      const hard=k==='roche'||k==='grossier';let other=false;for(let i=-1;i<=1&&!other;i++)for(let j=-1;j<=1;j++){const n=sub[r+i]&&sub[r+i][c+j];if(n&&((n==='roche'||n==='grossier')!==hard)&&(k==='roche'||n==='roche')){other=true;break}}
+      if(other)lis.push([1-Math.abs(d-(sp.depth[0]+sp.depth[1])/2)/40,r,c]);
+      if((k==='sable'||k==='vase')&&slopeAt(r,c)<2.5)flat.push([trap(d,[sp.depth[0]*.6,sp.depth[0],sp.depth[1],sp.depth[1]*1.4],0),r,c])}
+    for(const [v,r,c] of nms(lis,6,8))add(r,c,'lisiere',.8,`Lisière roche / sédiment : les proies vivent d'un côté, les prédateurs patrouillent la frontière.`);
+    if(sp.struct==='plat')for(const [v,r,c] of nms(flat.filter(x=>x[0]>.5),8,6))add(r,c,'plat',v,`Plateau de ${sub[r][c]==='vase'?'vase':'sable'} à ${Math.round(dep(r,c))} m, peu pentu : terrain de chasse des poissons plats.`)}
+  // 6. balisage de danger
+  for(const b of ctx.beacons||[]){if(b.lat<lats[0]||b.lat>lats[R-1]||b.lon<lons[0]||b.lon>lons[C-1])continue;const [r,c]=idx(b.lat,b.lon);
+    add(r,c,'danger',.7,`${b.type}${b.name?' « '+b.name+' »':''} : signale une roche ou un haut-fond tout proche. Ces dangers sont souvent d'excellents postes, à pêcher avec prudence.`,{lat:b.lat,lon:b.lon,name:b.name||null})}
+  // 7. lieux nommés de la carte marine (bancs, basses, plateaux, roches)
+  for(const t of ctx.topo||[]){if(!/\b(banc|basse|plateau|roche|rocher|pierre|haut-fond|chaussée|men|caillou|platin)/i.test(t.name))continue;if(t.lat<lats[0]||t.lat>lats[R-1]||t.lon<lons[0]||t.lon>lons[C-1])continue;const [r,c]=idx(t.lat,t.lon);
+    add(r,c,'topo',.6,`Lieu nommé sur la carte marine : « ${t.name} ».`,{lat:t.lat,lon:t.lon,name:t.name})}
+  // regroupement des indices proches (< 200 m)
+  const groups=[];
+  for(const x of cands){const gg=groups.find(G=>Math.hypot((G.lat-x.lat)*111320,(G.lon-x.lon)*111320*Math.cos(x.lat*Math.PI/180))<200);
+    if(gg){gg.items.push(x);if(['epave','danger','topo','obstruction'].includes(x.kind)&&!['epave','danger'].includes(gg.items[0].kind)){gg.lat=x.lat;gg.lon=x.lon;gg.r=x.r;gg.c=x.c}}else groups.push({lat:x.lat,lon:x.lon,r:x.r,c:x.c,items:[x]})}
+  const W=STRUCT_W[sp.struct]||STRUCT_W.any,KIND_ORDER=['epave','obstruction','hautfond','cassure','lisiere','danger','topo','plat'];
+  const out=groups.map(G=>{
+    const d=dep(G.r,G.c)??G.items.map(i=>i.depthOverride).find(v=>v!=null)??null;
+    const df=d==null?.5:trap(d,[sp.depth[0]*.6,sp.depth[0],sp.depth[1],sp.depth[1]*1.4],.05);
+    let k=sub&&sub[G.r]&&sub[G.r][G.c];if(G.items.some(i=>i.kind==='epave'||i.kind==='obstruction'))k='roche';
+    const hf=k&&sp.hab[k]!=null?.5+.5*sp.hab[k]:.8;
+    const best=Math.max(...G.items.map(i=>W[i.kind]*(.6+.4*i.strength)));
+    const kinds=[...new Set(G.items.map(i=>i.kind))];
+    const bonus=Math.min(1.35,1+.12*(kinds.length-1));
+    const name=(G.items.find(i=>i.name)||{}).name||null;
+    const main=KIND_ORDER.find(o=>kinds.includes(o));
+    return {lat:G.lat,lon:G.lon,depth:d,sub:k||null,kinds,main,name,score:Math.round(Math.min(100,df*hf*best*bonus*100)),reasons:[...new Set(G.items.sort((a,b)=>KIND_ORDER.indexOf(a.kind)-KIND_ORDER.indexOf(b.kind)).map(i=>i.label))]};
+  }).filter(x=>x.score>=30).sort((a,b)=>b.score-a.score);
+  const cnt={},pick=[];for(const x of out){const k=x.kinds.length>1?'multi':x.main;cnt[k]=(cnt[k]||0)+1;if(k==='multi'||cnt[k]<=3)pick.push(x);if(pick.length>=12)break}
+  return pick;
+}
+
 /* Indice personnel : ajuste marée et lumière avec la répartition des prises du carnet (≥ 5 prises avec conditions) */
 function personalize(sp,catches){
   const cs=(catches||[]).filter(c=>c.species===sp.id&&c.cond);
@@ -388,7 +452,7 @@ function analyzeGrid(grid,sp){
   return {sc,picks};
 }
 
-return {personalize,analyzeGrid,SPECIES,trap,moon,tideExtremes,tideAt,lightAt,score,reasons,buildHours,windows,LABELS,windPen};
+return {suggest,personalize,analyzeGrid,SPECIES,trap,moon,tideExtremes,tideAt,lightAt,score,reasons,buildHours,windows,LABELS,windPen};
 })();
 //CORE-END
 
@@ -661,58 +725,77 @@ async function renderPlan(){
   $('#plout').querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const s=DB.spots.find(x=>x.id===b.dataset.go);map.setView([s.lat,s.lon],13);selectPoint(s.lat,s.lon,s.id);showTab('cond')});
 }
 
-/* ---------- Repérer : cassures et zones favorables dans la vue ---------- */
-let findLayer=null;const F={res:null,grid:null};
+/* ---------- Repérer : suggestions de spots (relief, fonds, épaves, balisage, toponymie) ---------- */
+let findLayer=null;const F={res:null,data:null,key:null};
+const KIND_FR={epave:'Épave',obstruction:'Obstruction',hautfond:'Haut-fond',cassure:'Cassure',lisiere:'Lisière roche / sable',danger:'Danger balisé',topo:'Lieu nommé',plat:'Plateau sableux'};
 function renderFind(){
   const el=$('#p-find');
-  el.innerHTML=`<h2>Repérer des spots</h2><div class="sub">Analyse la bathymétrie EMODnet de la zone affichée : profondeur adaptée à l'espèce, cassures, tombants et plateaux.</div>
-  <div class="row" style="margin:12px 0">${spSelect('fsp',S.sel)}<button class="btn pri" id="fgo">Analyser la zone visible</button>${findLayer?'<button class="btn" id="fclr">Effacer</button>':''}</div>
-  <div id="fout">${F.res?findList():'<p class="sub">Zoome sur un bout de côte (niveau 11 ou plus, quelques kilomètres), choisis l\'espèce puis lance l\'analyse. Les zones magenta sont les plus prometteuses.</p>'}</div>
-  <p class="note">Indications à vérifier sur place et sur la carte : la grille ne voit ni les roches isolées ni les épaves, et la nature du fond vient d'un modèle européen. Respecte les zones interdites et protégées.</p>`;
-  $('#fsp').onchange=e=>{S.sel=e.target.value;if(F.grid)runFind(true)};
-  $('#fgo').onclick=()=>runFind(false);
-  const c=$('#fclr');if(c)c.onclick=()=>{map.removeLayer(findLayer);findLayer=null;F.res=F.grid=null;renderFind()};
-  bindFind();
+  el.innerHTML=`<h2>Spots potentiels</h2><div class="sub">Croise le relief (EMODnet), la nature des fonds, les épaves et obstructions, le balisage de danger et les noms de la carte marine (Shom) dans la zone affichée, puis classe les postes selon l'espèce.</div>
+  <div class="row" style="margin:12px 0">${spSelect('fsp',S.sel)}<button class="btn pri" id="fgo">Chercher dans la zone visible</button>${findLayer?'<button class="btn" id="fclr">Effacer</button>':''}</div>
+  <div id="fout">${F.res?findList():'<p class="sub">Zoome sur un secteur de côte (quelques kilomètres, niveau 11 ou plus), choisis l\'espèce et lance la recherche.</p>'}</div>
+  <p class="note">Ce sont des pistes à vérifier sur place. Le relief a une maille d'environ 100 m : une roche isolée peut lui échapper. Respecte les zones interdites, le balisage et la météo.</p>`;
+  $('#fsp').onchange=e=>{S.sel=e.target.value;if(F.data){F.res=Core.suggest(F.data,P(SPECIES.find(x=>x.id===S.sel)));drawFind();renderFind()}};
+  $('#fgo').onclick=()=>runFind();
+  const c=$('#fclr');if(c)c.onclick=()=>{map.removeLayer(findLayer);findLayer=null;F.res=F.data=null;renderFind()};
+  el.querySelectorAll('[data-fa]').forEach(b=>b.onclick=()=>{const x=F.res[+b.dataset.fa];map.setView([x.lat,x.lon],Math.max(map.getZoom(),15));selectPoint(x.lat,x.lon);showTab('cond')});
+  el.querySelectorAll('[data-fs]').forEach(b=>b.onclick=()=>{const x=F.res[+b.dataset.fs];S.pt={lat:x.lat,lon:x.lon};
+    spotForm({id:uid(),lat:x.lat,lon:x.lon,name:x.name||KIND_FR[x.main],access:'Bateau',bottom:x.kinds.includes('epave')?'Épave':({roche:'Roche',grossier:'Mixte',mixte:'Mixte',sable:'Sable',vase:'Vase',biogenique:'Herbier'})[x.sub]||'Mixte',depth:x.depth!=null?Math.round(x.depth):'',notes:x.reasons.join(' ')},true)});
+  el.querySelectorAll('[data-fz]').forEach(b=>b.onclick=()=>{const x=F.res[+b.dataset.fz];map.setView([x.lat,x.lon],Math.max(map.getZoom(),15))});
 }
 function findList(){
-  const p=F.res.picks;if(!p.length)return '<p class="sub">Aucune zone vraiment favorable ici pour cette espèce. Essaie une autre zone ou une autre espèce.</p>';
-  return `<h3>${p.length} zone(s) à explorer · ${esc(F.sp.name)}</h3>`+p.map((x,i)=>`<div class="cand"><span class="n">${i+1}</span><div><b>${x.dmin===x.dmax?r0(x.depth)+' m':r0(x.dmin)+' → '+r0(x.dmax)+' m'}</b> · pente ${r0(x.slope)} %${x.sub?' · '+SUB_FR[x.sub]:''}<div class="sub">potentiel ${x.score}/100</div></div><button class="btn sm" data-fi="${i}">Analyser</button></div>`).join('');
+  const p=F.res;if(!p.length)return `<p class="sub">Aucun poste vraiment favorable ici pour ${esc(F.sp.name)}. Essaie un autre secteur ou une autre espèce.</p>`;
+  return `<h3>${p.length} poste${p.length>1?'s':''} pour ${esc(F.sp.name)}</h3><div class="sub" style="margin-bottom:6px">${F.stats}</div>`+p.map((x,i)=>`<div class="win" style="grid-template-columns:44px minmax(0,1fr);align-items:start">
+   <div><div class="score num" style="background:${scoreCol(x.score)};font-size:20px;padding:6px 0">${x.score}</div><div class="num" style="text-align:center;color:var(--mag);font-weight:700;margin-top:4px" data-fz="${i}" role="button" title="Voir sur la carte">#${i+1}</div></div>
+   <div><div><b>${esc(x.name||KIND_FR[x.main])}</b></div>
+    <div class="row" style="gap:4px;margin:3px 0">${x.kinds.map(k=>`<span class="badge">${KIND_FR[k]}</span>`).join('')}${x.depth!=null?`<span class="badge">${r0(x.depth)} m</span>`:''}${x.sub?`<span class="badge">${esc(SUB_FR[x.sub]||x.sub)}</span>`:''}</div>
+    <ul style="margin:4px 0 6px;padding-left:18px;font-size:13px">${x.reasons.slice(0,4).map(t=>`<li>${esc(t)}</li>`).join('')}</ul>
+    <div class="row"><button class="btn sm pri" data-fa="${i}">Analyser</button><button class="btn sm" data-fs="${i}">Enregistrer</button></div></div></div>`).join('');
 }
-function bindFind(){document.querySelectorAll('[data-fi]').forEach(b=>b.onclick=()=>{const x=F.res.picks[+b.dataset.fi];map.setView([x.lat,x.lon],Math.max(map.getZoom(),14));selectPoint(x.lat,x.lon);showTab('cond')})}
-async function runFind(reuse){
+function pip(pt,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if(((yi>pt[1])!==(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi))inside=!inside}return inside}
+async function runFind(){
   const out=$('#fout');
-  if(!reuse){
-    if(map.getZoom()<11){toast('Zoome davantage (niveau 11 ou plus)');return}
-    const b=map.getBounds(),cLat=b.getCenter().lat,cLon=b.getCenter().lng;
-    const hl=Math.min(.12,(b.getNorth()-b.getSouth())/2),hw=Math.min(.18,(b.getEast()-b.getWest())/2);
-    const s=cLat-hl,n=cLat+hl,w=cLon-hw,e=cLon+hw,RES=1/960;
-    out.innerHTML='<p><span class="spin"></span> Téléchargement de la bathymétrie… <span id="fprog">0 %</span></p>';
-    const N=Math.min(70,Math.max(20,Math.round(Math.max(2*hl,2*hw)/RES))),rowsN=Math.max(12,Math.min(80,Math.round(N*hl/(hw*Math.cos(cLat*Math.PI/180)))));
-    const lats=[...new Array(rowsN)].map((_,i)=>s+(n-s)*i/(rowsN-1)),lons=[...new Array(N)].map((_,j)=>w+(e-w)*j/(N-1));
-    const z=new Array(rowsN).fill(null);let done=0,fail=0;
-    const job=async i=>{const la=lats[i].toFixed(5);try{const arr=await getJSON(`https://rest.emodnet-bathymetry.eu/depth_profile?geom=LINESTRING(${w.toFixed(5)}%20${la},${e.toFixed(5)}%20${la})`);
-        z[i]=lons.map((_,j)=>{const v=arr[Math.round(j*(arr.length-1)/(N-1))];return v==null?null:+v})}catch(err){fail++;z[i]=lons.map(()=>null)}
-      done++;const p=$('#fprog');if(p)p.textContent=Math.round(done/rowsN*100)+' %'};
-    const queue=[...lats.keys()];await Promise.all([...new Array(6)].map(async()=>{while(queue.length)await job(queue.shift())}));
-    if(fail>rowsN/2){out.innerHTML='<p class="alert">Bathymétrie indisponible pour le moment (serveur EMODnet).</p>';return}
-    const st=1,RES2=(e-w)/(N-1);
-    F.grid={lats,lons,z,cell:RES2*111320*Math.cos(cLat*Math.PI/180),st,RES:RES2,dLat:(n-s)/(rowsN-1)};
-  }
+  if(map.getZoom()<11){toast('Zoome davantage (niveau 11 ou plus)');return}
+  const b=map.getBounds(),cLat=b.getCenter().lat,cLon=b.getCenter().lng;
+  const hl=Math.min(.12,(b.getNorth()-b.getSouth())/2),hw=Math.min(.18,(b.getEast()-b.getWest())/2);
+  const s=cLat-hl,n=cLat+hl,w=cLon-hw,e=cLon+hw,RES=1/960;
+  const prog=t=>{const p=$('#fprog');if(p)p.textContent=t};
+  out.innerHTML='<p><span class="spin"></span> <span id="fprog">Téléchargement des données…</span></p>';
+  const bbox=`${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)},urn:ogc:def:crs:EPSG::4326`;
+  const wfs=(tn,count=500)=>getJSON(`https://services.data.shom.fr/INSPIRE/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=${tn}&bbox=${bbox}&srsName=urn:ogc:def:crs:EPSG::4326&count=${count}&outputFormat=application/json`).then(j=>j.features||[]).catch(()=>[]);
+  // grille de profondeur
+  const N=Math.min(70,Math.max(20,Math.round(Math.max(2*hl,2*hw)/RES))),rowsN=Math.max(12,Math.min(80,Math.round(N*hl/(hw*Math.cos(cLat*Math.PI/180)))));
+  const lats=[...new Array(rowsN)].map((_,i)=>s+(n-s)*i/(rowsN-1)),lons=[...new Array(N)].map((_,j)=>w+(e-w)*j/(N-1));
+  const z=new Array(rowsN).fill(null);let done=0,fail=0;
+  const job=async i=>{const la=lats[i].toFixed(5);try{const arr=await getJSON(`https://rest.emodnet-bathymetry.eu/depth_profile?geom=LINESTRING(${w.toFixed(5)}%20${la},${e.toFixed(5)}%20${la})`);
+      z[i]=lons.map((_,j)=>{const v=arr[Math.round(j*(arr.length-1)/(N-1))];return v==null?null:+v})}catch(err){fail++;z[i]=lons.map(()=>null)}
+    done++;prog(`Relief ${Math.round(done/rowsN*100)} %…`)};
+  const queue=[...lats.keys()];
+  const gridP=Promise.all([...new Array(6)].map(async()=>{while(queue.length)await job(queue.shift())}));
+  const BCN={bcncar:'Balise cardinale',bcnisd:'Balise de danger isolé',boycar:'Bouée cardinale',boyisd:'Bouée de danger isolé'};
+  const [ndf,wr,ob,topo,...bcn]=await Promise.all([wfs('NDF_BDD_WLD_WGS84G_WFS:natures_fond_50000',1500),wfs('EPAVES_BDD_WFS:wrecks'),wfs('EPAVES_BDD_WFS:obstrn'),wfs('TOPONYMIE_BDD_WFS:toponymes_points__3857_2013'),...Object.keys(BCN).map(t=>wfs('BALISAGE_BDD_WFS:'+t))]);
+  await gridP;
+  if(fail>rowsN/2){out.innerHTML='<p class="alert">Relief indisponible pour le moment (serveur EMODnet).</p>';return}
+  prog('Croisement des données…');
+  // nature des fonds par maille
+  const polys=ndf.map(f=>{const t=(f.properties.typelem||'').replace(/^NF/,'');const k=/^roche/i.test(t)?'roche':NDF_K[t[0]?t[0].toUpperCase():'']||null;
+    const g=f.geometry,rings=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+    return rings.map(r=>{const o=r[0];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;o.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});return {k,outer:o,holes:r.slice(1),bb:[x0,y0,x1,y1]}})}).flat().filter(p=>p.k);
+  const sub=ndf.length?lats.map(la=>lons.map(lo=>{for(const p of polys){if(lo<p.bb[0]||lo>p.bb[2]||la<p.bb[1]||la>p.bb[3])continue;if(pip([lo,la],p.outer)&&!p.holes.some(h=>pip([lo,la],h)))return p.k}return null})):null;
+  const ll=f=>{const c=f.geometry&&f.geometry.coordinates;return c?{lat:+(f.properties.latitude??c[1]),lon:+(f.properties.longitude??c[0])}:null};
+  F.data={grid:{lats,lons,z,cell:(e-w)/(N-1)*111320*Math.cos(cLat*Math.PI/180),sub},
+    wrecks:[...wr.map(f=>({...ll(f),kind:'wrecks',name:f.properties.nom,type:f.properties.type_obj,len:f.properties.long_obj,depth:f.properties.brassiage,prec:f.properties.precis_loc})),...ob.map(f=>({...ll(f),kind:'obstrn',type:f.properties.caract_obj?null:null,depth:f.properties.brassiage,prec:f.properties.precis_loc}))].filter(x=>isFinite(x.lat)),
+    beacons:bcn.flatMap((arr,i)=>arr.map(f=>({...ll(f),name:f.properties.objnam,type:Object.values(BCN)[i]}))).filter(x=>isFinite(x.lat)),
+    topo:topo.map(f=>({...ll(f),name:f.properties.nom})).filter(x=>isFinite(x.lat)&&x.name)};
+  F.stats=`${F.data.wrecks.length} épave(s) ou obstruction(s), ${F.data.beacons.length} danger(s) balisé(s), ${ndf.length} zone(s) de fond, relief ${N}×${rowsN} points.`;
   const sp=P(SPECIES.find(x=>x.id=== $('#fsp').value));F.sp=sp;
-  F.res=analyzeGrid(F.grid,sp);
-  await Promise.all(F.res.picks.map(async x=>{x.sub=await fetchSubstrate(x.lat,x.lon);if(x.sub&&sp.hab[x.sub]!=null)x.score=Math.round(x.score*(.55+.45*sp.hab[x.sub]))}));
-  F.res.picks.sort((a,b)=>b.score-a.score);
+  F.res=Core.suggest(F.data,sp);
   drawFind();renderFind();
 }
 function drawFind(){
-  const {lats,lons,st,RES}=F.grid,sc=F.res.sc,R=lats.length,C=lons.length;
-  const cv=document.createElement('canvas');cv.width=C;cv.height=R;const g=cv.getContext('2d'),im=g.createImageData(C,R);
-  for(let r=0;r<R;r++)for(let c=0;c<C;c++){const v=(sc[r]&&sc[r][c])||0,k=((R-1-r)*C+c)*4;if(v<.2)continue;im.data[k]=192;im.data[k+1]=19;im.data[k+2]=108;im.data[k+3]=Math.round(Math.min(1,(v-.2)/.6)*200)}
-  g.putImageData(im,0,0);
-  const hx=RES*st/2,hy=(F.grid.dLat||RES*st)/2,bounds=[[lats[0]-hy,lons[0]-hx],[lats[R-1]+hy,lons[C-1]+hx]];
   if(findLayer)map.removeLayer(findLayer);
-  findLayer=L.layerGroup([L.imageOverlay(cv.toDataURL(),bounds,{opacity:.85,className:'pix'})]);
-  F.res.picks.forEach((x,i)=>L.marker([x.lat,x.lon],{icon:L.divIcon({className:'',html:`<span class="cand"><span class="n" style="box-shadow:0 0 0 2px #fff">${i+1}</span></span>`,iconSize:[26,26],iconAnchor:[13,13]})}).on('click',ev=>{L.DomEvent.stopPropagation(ev);selectPoint(x.lat,x.lon);showTab('cond')}).addTo(findLayer));
+  findLayer=L.layerGroup();
+  F.res.forEach((x,i)=>L.marker([x.lat,x.lon],{icon:L.divIcon({className:'',html:`<span style="display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#c0136c;color:#fff;font:700 13px 'Barlow Semi Condensed';box-shadow:0 0 0 2px #fff,0 2px 6px #0006">${i+1}</span>`,iconSize:[28,28],iconAnchor:[14,14]}),title:(x.name||KIND_FR[x.main])+' · '+x.score,zIndexOffset:1000})
+    .on('click',ev=>{L.DomEvent.stopPropagation(ev);showTab('find');const it=document.querySelectorAll('#p-find .win')[i];if(it)it.scrollIntoView({behavior:'smooth',block:'center'})}).addTo(findLayer));
   findLayer.addTo(map);
 }
 

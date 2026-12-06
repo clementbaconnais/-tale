@@ -410,9 +410,9 @@ const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=index
 const map=L.map('map',{zoomControl:true,worldCopyJump:true}).setView([49.6,-1.6],7);
 const esri=p=>`https://server.arcgisonline.com/ArcGIS/rest/services/${p}/MapServer/tile/{z}/{y}/{x}`;
 const bases={
- 'Océan (bathymétrie Esri)':L.layerGroup([L.tileLayer(esri('Ocean/World_Ocean_Base'),{maxNativeZoom:13,maxZoom:18,attribution:'Esri, GEBCO, NOAA'}),L.tileLayer(esri('Ocean/World_Ocean_Reference'),{maxNativeZoom:13,maxZoom:18})]),
+ 'Plan + profondeurs':L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'}),
+ 'Océan (Esri, large)':L.layerGroup([L.tileLayer(esri('Ocean/World_Ocean_Base'),{maxNativeZoom:10,maxZoom:18,attribution:'Esri, GEBCO, NOAA'}),L.tileLayer(esri('Ocean/World_Ocean_Reference'),{maxNativeZoom:10,maxZoom:18})]),
  'Satellite (estran, roches)':L.tileLayer(esri('World_Imagery'),{maxZoom:19,attribution:'Esri, Maxar'}),
- 'Plan':L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'})
 };
 const wms=(url,layers,o={})=>L.tileLayer.wms(url,{layers,format:'image/png',transparent:true,version:'1.1.1',...o});
 const overlays={
@@ -423,7 +423,7 @@ const overlays={
  'Mes spots':L.layerGroup(),
  'Mes prises':L.layerGroup()
 };
-bases['Océan (bathymétrie Esri)'].addTo(map);
+bases['Plan + profondeurs'].addTo(map);overlays['Profondeurs (EMODnet)'].addTo(map);
 overlays['Balisage (OpenSeaMap)'].addTo(map);overlays['Mes spots'].addTo(map);overlays['Mes prises'].addTo(map);
 L.control.layers(bases,overlays,{collapsed:innerWidth<860}).addTo(map);
 L.control.scale({imperial:false}).addTo(map);

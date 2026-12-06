@@ -452,7 +452,8 @@ const overlays={
 };
 bases['Carte marine (Shom-IGN)'].addTo(map);
 overlays['Balisage (OpenSeaMap)'].addTo(map);overlays['Épaves et obstructions (Shom)'].addTo(map);overlays['Mes spots'].addTo(map);overlays['Mes prises'].addTo(map);
-L.control.layers(bases,overlays,{collapsed:innerWidth<860}).addTo(map);
+const layerCtl=L.control.layers(bases,overlays,{collapsed:true}).addTo(map);
+map.on('click movestart',()=>layerCtl.collapse());
 L.control.scale({imperial:false}).addTo(map);
 const pinIcon=L.divIcon({className:'pin',iconSize:[18,18],iconAnchor:[9,18]});
 let probe=null;

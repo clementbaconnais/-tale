@@ -778,10 +778,10 @@ async function runFind(){
   prog('Croisement des données…');
   // nature des fonds par maille
   const polys=ndf.map(f=>{const t=(f.properties.typelem||'').replace(/^NF/,'');const k=/^roche/i.test(t)?'roche':NDF_K[t[0]?t[0].toUpperCase():'']||null;
-    const g=f.geometry,rings=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
+    const g=f.geometry||{},rings=g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];
     return rings.map(r=>{const o=r[0];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;o.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});return {k,outer:o,holes:r.slice(1),bb:[x0,y0,x1,y1]}})}).flat().filter(p=>p.k);
   const sub=ndf.length?lats.map(la=>lons.map(lo=>{for(const p of polys){if(lo<p.bb[0]||lo>p.bb[2]||la<p.bb[1]||la>p.bb[3])continue;if(pip([lo,la],p.outer)&&!p.holes.some(h=>pip([lo,la],h)))return p.k}return null})):null;
-  const ll=f=>{const c=f.geometry&&f.geometry.coordinates;return c?{lat:+(f.properties.latitude??c[1]),lon:+(f.properties.longitude??c[0])}:null};
+  const ll=f=>{f.properties=f.properties||{};const c=f.geometry&&f.geometry.coordinates;return c?{lat:+(f.properties.latitude??c[1]),lon:+(f.properties.longitude??c[0])}:null};
   F.data={grid:{lats,lons,z,cell:(e-w)/(N-1)*111320*Math.cos(cLat*Math.PI/180),sub},
     wrecks:[...wr.map(f=>({...ll(f),kind:'wrecks',name:f.properties.nom,type:f.properties.type_obj,len:f.properties.long_obj,depth:f.properties.brassiage,prec:f.properties.precis_loc})),...ob.map(f=>({...ll(f),kind:'obstrn',type:f.properties.caract_obj?null:null,depth:f.properties.brassiage,prec:f.properties.precis_loc}))].filter(x=>isFinite(x.lat)),
     beacons:bcn.flatMap((arr,i)=>arr.map(f=>({...ll(f),name:f.properties.objnam,type:Object.values(BCN)[i]}))).filter(x=>isFinite(x.lat)),

@@ -1360,8 +1360,8 @@ $('#locbtn').onclick=locate;$('#locate').onclick=locate;
 
 /* ---------- Boussole : nord en haut ou carte orientée selon le téléphone ---------- */
 const CMP={mode:'north',h:null,target:null,raf:0,got:false,src:null};
-function needle(){const b=map.getBearing?map.getBearing():0;$('#needle').style.transform=`rotate(${b}deg)`}
-map.on('rotate',needle);
+function needle(){let b=map.getBearing?map.getBearing():0;if(typeof b!=='number')b=0;$('#needle').style.transform=`rotate(${b}deg)`}
+if(map.setBearing)map.on('rotate',needle);
 function onOrient(e){
   let h=null;
   if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;

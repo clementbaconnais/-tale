@@ -836,8 +836,8 @@ function renderLog(){
 const condLine=c=>[c.tide&&({montant:'montant',descendant:'descendant',haute:'étale haute',basse:'étale basse'})[c.tide],c.light,c.wind!=null&&r0(c.wind)+' km/h '+dirName(c.wdir),c.wave!=null&&r1(c.wave)+' m',c.sst!=null&&r1(c.sst)+' °C',c.moon].filter(Boolean).map(esc).join(' · ');
 
 /* ---------- Modales et formulaires ---------- */
-function openModal(html){$('#mcard').innerHTML=html;$('#modal').classList.add('on');$('#mcard').querySelectorAll('[data-x]').forEach(b=>b.onclick=closeModal);const f=$('#mcard').querySelector('input,select');if(f)f.focus()}
-function closeModal(){$('#modal').classList.remove('on')}
+function openModal(html){delete $('#mcard').dataset.leg;$('#mcard').innerHTML=html;$('#modal').classList.add('on');$('#mcard').querySelectorAll('[data-x]').forEach(b=>b.onclick=closeModal);const f=$('#mcard').querySelector('input,select');if(f)f.focus()}
+function closeModal(){$('#modal').classList.remove('on');delete $('#mcard').dataset.leg}
 $('#modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
 addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
 const opts=(arr,v)=>arr.map(a=>`<option ${a===v?'selected':''}>${esc(a)}</option>`).join('');
@@ -1024,8 +1024,79 @@ $('#locbtn').onclick=locate;$('#locate').onclick=locate;
 const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['base','Plan','Plan'],['sep'],
  ['ov','Fonds','Nature des fonds (Shom)'],['ov','Relief','Relief sous-marin détaillé (Shom, Litto3D)'],['ov','Profondeurs','Profondeurs (EMODnet)'],['ov','Épaves','Épaves et obstructions (Shom)'],['ov','Courants','Courants max. (Shom)'],['ov','Limites pêche','Limites de pêche (Shom)'],['ov','Balisage','Balisage (OpenSeaMap)']];
 function renderBar(){
-  $('#mapbar').innerHTML=BAR.map((b,i)=>b[0]==='sep'?'<span class="mchip sep"></span>':`<button class="mchip ${b[0]==='base'?'base':''} ${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])?'on':''}" data-i="${i}" aria-pressed="${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])}">${b[1]}</button>`).join('');
+  $('#mapbar').innerHTML='<button class="mchip" id="legbtn" style="border-color:var(--mag);color:var(--mag)">Légende</button>'+BAR.map((b,i)=>b[0]==='sep'?'<span class="mchip sep"></span>':`<button class="mchip ${b[0]==='base'?'base':''} ${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])?'on':''}" data-i="${i}" aria-pressed="${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])}">${b[1]}</button>`).join('');
   $('#mapbar').querySelectorAll('[data-i]').forEach(x=>x.onclick=ev=>{ev.stopPropagation();const b=BAR[+x.dataset.i];b[0]==='base'?setBase(b[2]):toggleOv(b[2])});
+  $('#legbtn').onclick=ev=>{ev.stopPropagation();showLegend()};
+  if($('#modal').classList.contains('on')&&$('#mcard').dataset.leg)showLegend();
+}
+
+/* ---------- Légendes ---------- */
+const SHOM_CAPS={p:null};
+function shomLegend(id){
+  SHOM_CAPS.p=SHOM_CAPS.p||fetch('https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&version=1.0.0&request=GetCapabilities').then(r=>r.text()).catch(()=>'');
+  return SHOM_CAPS.p.then(t=>{const i=t.indexOf('<ows:Identifier>'+id+'</ows:Identifier>');if(i<0)return null;const a=t.lastIndexOf('<Layer>',i),e=t.indexOf('</Layer>',i);const m=t.slice(a,e).match(/<LegendURL[^>]*xlink:href="([^"]+)"/);return m?m[1].replace(/&amp;/g,'&'):null});
+}
+const sw=(c,t,shape)=>`<div style="display:flex;gap:8px;align-items:center;margin:3px 0"><span style="flex:none;width:22px;height:${shape==='line'?'4px':'16px'};border-radius:${shape==='dot'?'50%':'3px'};background:${c};border:1px solid #0002"></span><span>${t}</span></div>`;
+const LEGENDS={
+ 'Carte marine (Shom-IGN)':{title:'Carte marine (SCAN Littoral Shom-IGN)',html:`
+  <p>C'est la carte du Shom (la mer) assemblée avec la carte IGN au 1:25 000 (la terre).</p>
+  ${sw('#ffffff','Blanc : eaux profondes (au-delà des isobathes tracées)')}${sw('#cfe6f5','Bleu clair : petits fonds, en général moins de 5 à 10 m')}${sw('#9fc3a0','Vert : estran, découvre à marée basse')}${sw('#f3e0a8','Jaune-beige : la terre')}
+  <ul><li><b>Petits chiffres en mer</b> : sondes, la profondeur en mètres <i>sous le niveau des plus basses mers</i>. Ajoute la hauteur de marée du moment pour avoir la vraie profondeur.</li>
+  <li><b>Chiffre souligné</b> sur l'estran : hauteur qui <i>découvre</i> au-dessus des plus basses mers.</li>
+  <li><b>Lignes bleues fines</b> : isobathes (lignes de même profondeur, souvent 2, 5, 10, 20 m). Quand elles se resserrent, le fond monte vite : c'est une cassure.</li>
+  <li><b>Croix, astérisques, signes « + »</b> : roches, couvrantes ou découvrantes. Les pêcheurs les cherchent, les bateaux les évitent.</li>
+  <li><b>Magenta</b> : informations nautiques (feux, zones réglementées, câbles, mouillages interdits).</li>
+  <li><b>Lettres en italique</b> (S, R, V, G, Co…) : nature du fond au point de sonde (S sable, R roche, V vase, G gravier, Co coquillages).</li></ul>`},
+ 'Photo aérienne (IGN)':{title:'Photo aérienne (IGN)',html:`<p>Photo vue du ciel, très précise près des côtes françaises.</p><ul><li><b>Taches sombres dans l'eau claire</b> : roches, champs d'algues ou herbiers. Le sable apparaît clair.</li><li>La photo a été prise à une marée donnée : comparer avec la carte marine aide à voir ce qui découvre.</li><li>Au large, l'image passe sur une photo satellite moins détaillée.</li></ul>`},
+ 'Plan':{title:'Plan',html:'<p>Plan routier (OpenStreetMap) : utile pour trouver les accès, parkings et chemins côtiers.</p>'},
+ 'Océan (Esri, large)':{title:'Océan (Esri)',html:'<p>Relief des fonds à l\'échelle des océans : plus le bleu est foncé, plus c\'est profond. Peu détaillé près des côtes.</p>'},
+ 'Nature des fonds (Shom)':{shom:'NDF_PYR-PNG_WLD_3857_WMTS',title:'Nature des fonds (Shom, cartes 1:50 000)',html:`
+  <p>Chaque couleur est un type de fond. Les codes du Shom se lisent lettre par lettre, la première étant le sédiment dominant :</p>
+  <table style="width:100%;font-size:13px;border-collapse:collapse"><tbody>
+  <tr><td><b>R / Roche</b></td><td>roche : abri pour crabes, petits poissons, bar, lieu, vieille</td></tr>
+  <tr><td><b>C</b></td><td>cailloutis (galets, blocs)</td></tr>
+  <tr><td><b>G</b></td><td>gravier</td></tr>
+  <tr><td><b>S</b> · <b>SF</b></td><td>sable · sable fin : lançons, vers, poissons plats</td></tr>
+  <tr><td><b>V</b></td><td>vase : soles, seiches, mulets en estuaire</td></tr>
+  <tr><td><b>SG, SV, GV…</b></td><td>mélanges : sable graveleux, sable vaseux, gravier vaseux…</td></tr></tbody></table>
+  <p>Le plus intéressant pour la pêche : les <b>limites entre deux couleurs</b>, surtout roche contre sable.</p>`},
+ 'Relief sous-marin détaillé (Shom, Litto3D)':{shom:'MNT_ATL100m_HOMONIM_PBMA_3857_WMTS',title:'Relief sous-marin détaillé (Shom)',html:`
+  <p>Modèle du relief du fond. Les couleurs donnent la profondeur, l'ombrage fait ressortir les reliefs comme sur une carte de montagne.</p>
+  <ul><li><b>Couleurs chaudes</b> : petits fonds. <b>Bleus de plus en plus foncés</b> : de plus en plus profond. L'échelle exacte est dans l'image de légende ci-dessous quand le Shom la fournit.</li>
+  <li><b>Zones très détaillées</b> (Bretagne, Morbihan, Nouvelle-Aquitaine, Normandie, Pertuis…) : relevés laser Litto3D au mètre près. On y voit les têtes de roche, chenaux et failles.</li>
+  <li>Ailleurs, la précision est d'environ 100 m.</li></ul>`},
+ 'Profondeurs (EMODnet)':{img:'https://ows.emodnet-bathymetry.eu/wms?service=WMS&request=GetLegendGraphic&version=1.1.1&format=image/png&layer=emodnet:mean_multicolour',title:'Profondeurs (EMODnet)',html:'<p>Profondeur moyenne du fond, en dégradé de couleurs (échelle ci-dessous, en mètres). Maille d\'environ 100 m : idéal pour voir les grandes formes (chenaux, plateaux), pas les roches isolées.</p>'},
+ 'Isobathes (EMODnet)':{title:'Isobathes (EMODnet)',html:'<p>Lignes de même profondeur. Des lignes serrées = une pente forte (cassure, tombant) ; espacées = un fond plat.</p>'},
+ 'Épaves et obstructions (Shom)':{title:'Épaves et obstructions (Shom)',html:`
+  <ul><li><b>Silhouette de coque</b> : épave dont une partie peut être visible ou dangereuse.</li>
+  <li><b>Trait barré de petits traits</b> : épave immergée, sans danger pour la navigation de surface.</li>
+  <li><b>Cercle pointillé</b> autour : zone de danger ou position approximative.</li>
+  <li><b>Chiffre à côté</b> : hauteur d'eau au-dessus de l'épave (en mètres, aux plus basses mers).</li>
+  <li><b>« Obstn »</b> : obstruction (ancien ouvrage, roche isolée, objet immergé).</li></ul>
+  <p>Touche une épave pour ouvrir sa fiche (nom, naufrage, longueur…).</p>`},
+ 'Courants max. (Shom)':{shom:'COURANTS2D_WMTS_VMAX_3857',title:'Courants maximaux (Shom)',html:'<p>Vitesse maximale du courant de marée, en couleur : plus c\'est chaud, plus le courant est fort. Les zones de fort courant sont riches en nourriture (bar, lieu) mais se pêchent surtout en début et fin de courant. Échelle ci-dessous quand le Shom la fournit.</p>'},
+ 'Limites de pêche (Shom)':{shom:'LIMITES_PECHE_PYR_PNG_3857',title:'Limites de pêche (Shom)',html:'<p>Lignes et zones liées à la réglementation de la pêche (limites administratives, cantonnements, zones particulières). Avant de pêcher dans une zone délimitée, vérifie la réglementation locale auprès des affaires maritimes.</p>'},
+ 'Balisage (OpenSeaMap)':{title:'Balisage (OpenSeaMap)',html:`
+  ${sw('linear-gradient(#111 50%,#f2c200 50%)','<b>Cardinales</b> (noir et jaune) : un danger est du côté opposé à leur nom. Une cardinale Nord se passe au nord du danger. Souvent sur une roche : bon poste.')}
+  ${sw('#d0021b','<b>Latérale rouge</b> : côté bâbord du chenal en entrant au port (Europe).')}
+  ${sw('#1a8f3a','<b>Latérale verte</b> : côté tribord du chenal en entrant.')}
+  ${sw('linear-gradient(#111 33%,#d0021b 33% 66%,#111 66%)','<b>Danger isolé</b> (noir-rouge) : posée sur un danger entouré d\'eau navigable.')}
+  ${sw('linear-gradient(90deg,#d0021b 50%,#fff 50%)','<b>Eaux saines</b> (rouge et blanc) : chenal ou atterrissage.')}
+  ${sw('#f2c200','<b>Spéciale</b> (jaune) : zone particulière (pêche, plongée, câbles, travaux).')}
+  ${sw('#c0136c','<b>Feux</b> : secteurs colorés (blanc, rouge, vert) visibles la nuit.','dot')}`},
+ 'Mes spots':{title:'Mes spots et prises',html:`${sw('#c0136c','Épingle magenta : un de tes spots enregistrés','dot')}${sw('#0a5d78','Point bleu : une prise enregistrée hors spot','dot')}${sw('#1a73e8','Point bleu cerclé : ta position','dot')}`}
+};
+function showLegend(){
+  const items=[];
+  for(const [k,l] of Object.entries(bases))if(map.hasLayer(l)&&LEGENDS[k])items.push(k);
+  for(const [k,l] of Object.entries(overlays))if(map.hasLayer(l)&&LEGENDS[k])items.push(k);
+  if(findLayer&&map.hasLayer(findLayer))items.push('_find');
+  const block=k=>{if(k==='_find')return `<section style="margin-bottom:16px"><h3 style="margin-top:0">Spots potentiels (Repérer)</h3>${sw('#c0136c','Pastille numérotée : poste suggéré, classé par note. Touche-la pour voir pourquoi.','dot')}</section>`;
+    const L0=LEGENDS[k];return `<section style="margin-bottom:16px"><h3 style="margin-top:0">${esc(L0.title)}</h3>${L0.html}${L0.img||L0.shom?`<img data-leg="${esc(k)}" alt="Légende ${esc(L0.title)}" style="max-width:100%;display:none;margin-top:6px;background:#fff;border-radius:6px;padding:4px">`:''}</section>`};
+  openModal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2>Légende</h2><button class="btn sm" data-x>Fermer</button></div>
+   <p class="sub" style="margin-top:0">Pour la carte et les couches affichées en ce moment. Active d'autres couches dans le bandeau pour voir leur légende.</p>${items.map(block).join('')}`);
+  $('#mcard').dataset.leg='1';
+  $('#mcard').querySelectorAll('img[data-leg]').forEach(async im=>{const L0=LEGENDS[im.dataset.leg];const u=L0.img||await shomLegend(L0.shom);if(!u)return;im.onload=()=>{if(im.naturalWidth>4)im.style.display='block'};im.onerror=()=>im.remove();im.src=u});
 }
 function setBase(n){Object.entries(bases).forEach(([k,l])=>{if(k!==n&&map.hasLayer(l))map.removeLayer(l)});if(!map.hasLayer(bases[n]))bases[n].addTo(map);renderBar()}
 function toggleOv(n,on){const l=overlays[n],has=map.hasLayer(l);if(on===undefined)on=!has;if(on&&!has)l.addTo(map);if(!on&&has)map.removeLayer(l);renderBar()}

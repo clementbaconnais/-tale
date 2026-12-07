@@ -61,6 +61,19 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 5
 .compass .cmode{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font:700 10px Barlow,sans-serif;color:var(--mag);white-space:nowrap;background:var(--panel);border-radius:6px;padding:0 4px}
 .compass .cmode:empty{display:none}
 .mapbar{right:64px!important}
+.seacard{background:var(--soft);border-radius:12px;padding:10px 12px;margin:6px 0}
+.seacard.go{display:grid;grid-template-columns:72px minmax(0,1fr) auto;gap:10px;align-items:center}
+.goarrow{width:72px;height:72px;display:grid;place-items:center;transition:transform .4s ease}
+.sos{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;margin-top:10px}.sos .btn{height:auto;padding:6px 4px;text-align:center;line-height:1.15;text-decoration:none;display:block;color:inherit}.sos .btn.mag{color:#fff}.sos small{font-weight:500;font-size:11px}
+.rec{display:inline-block;width:10px;height:10px;border-radius:50%;background:#e0245e;margin-right:6px;animation:recb 1.2s infinite}@keyframes recb{50%{opacity:.25}}
+.seahud{position:absolute;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 118px);z-index:790;display:none;gap:12px;align-items:center;background:var(--panel);color:var(--ink);border:2px solid var(--mag);border-radius:999px;padding:6px 14px;font:700 14px "Barlow Semi Condensed",sans-serif;box-shadow:0 4px 14px #0003;cursor:pointer;white-space:nowrap}
+.seahud .hgo{display:inline-flex;gap:5px;align-items:center;color:var(--mag)}
+.gotgt{width:28px;height:28px;border-radius:50%;border:3px solid #c0136c;background:#c0136c33;box-shadow:0 0 0 4px #fff8}
+.anchormk{width:26px;height:26px;border-radius:50%;background:#fff;border:2px solid #a14a00;display:grid;place-items:center;font-size:15px}
+#alarm{position:fixed;inset:0;z-index:5000;background:#a00d2dee;color:#fff;display:grid;place-items:center;text-align:center;padding:24px;animation:alb 1s infinite}#alarm h2{font-size:32px;margin:8px 0}#alarm .btn{height:52px;font-size:17px;margin:6px;color:var(--ink)}@keyframes alb{50%{background:#5a0618ee}}
+#measure{position:fixed;inset:0;z-index:4500;background:#000c;display:grid;place-items:center;padding:12px}#measure .mbox{background:var(--panel);border-radius:14px;padding:12px;max-width:100%;max-height:100%;overflow:auto}#measure canvas{display:block;max-width:100%;touch-action:none;border-radius:8px;cursor:crosshair}
+#bnav button[data-dot="1"]::after{content:"";position:absolute;top:8px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--mag)}
+.qact{grid-template-columns:1fr 1fr!important}
 .locbtn{position:absolute;right:10px;bottom:30px;z-index:800;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--sea);box-shadow:0 2px 8px #0004;cursor:pointer;display:grid;place-items:center}
 .locbtn.on{background:var(--sea);color:#fff}
 .locbtn[hidden]{display:none}
@@ -179,7 +192,7 @@ aside#sheet[data-snap=full] .panes{touch-action:pan-y}
 .panes{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 .pane{padding:6px 16px 120px}
 .tabs{display:none}
-.bnav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--navh) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));z-index:1150}
+.bnav{position:fixed;left:0;right:0;bottom:0;height:calc(var(--navh) + env(safe-area-inset-bottom));padding-bottom:env(safe-area-inset-bottom);background:var(--panel);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(5,minmax(0,1fr));z-index:1150}
 .bnav button{border:0;background:none;color:var(--mute);display:grid;justify-items:center;align-content:center;gap:3px;font:600 12px Barlow,sans-serif;cursor:pointer;position:relative}
 .bnav svg{width:25px;height:25px;transition:transform .2s var(--ease)}
 .bnav button[aria-current=true]{color:var(--mag)}
@@ -287,6 +300,8 @@ html.night .toast{background:#1a0406;color:#f2b8b8}
     <section class="pane" id="p-find"></section>
     <section class="pane" id="p-log"></section>
     <section class="pane" id="p-stats"></section>
+    <section class="pane" id="p-sea"></section>
+    <section class="pane" id="p-prep"></section>
     </div>
   </aside>
 </main>
@@ -295,6 +310,7 @@ html.night .toast{background:#1a0406;color:#f2b8b8}
   <button data-g="prev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 15c3-3 6-3 9 0s6 3 9 0"/><path d="M3 9c3-3 6-3 9 0s6 3 9 0"/></svg><span>Prévisions</span></button>
   <button data-g="find"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/><path d="M8 12.5c1.5-2 4.5-2 6 0"/></svg><span>Repérer</span></button>
   <button data-g="log"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11l3 3v13H5z"/><path d="M8 13c2-2.5 6-2.5 8 0-2 2.5-6 2.5-8 0z"/></svg><span>Carnet</span></button>
+  <button data-g="sea"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/></svg><span>En mer</span></button>
 </nav>
 <div class="modal" id="modal"><div class="card" id="mcard"></div></div>
 <div class="toast" id="toast"></div>
@@ -417,7 +433,7 @@ function pressF(dp,k){
   return 1-k*(1-b);
 }
 
-const LABELS={tide:'Marée',light:'Lumière',waves:'Houle',temp:'Eau',season:'Saison',press:'Pression',moon:'Lune',coef:'Force marée',wind:'Vent',rain:'Pluie',hab:'Fond'};
+const LABELS={tide:'Marée',light:'Lumière',waves:'Houle',temp:'Eau',season:'Saison',press:'Pression',moon:'Lune',coef:'Force marée',wind:'Vent',rain:'Pluie',hab:'Fond',safe:'Hors de tes limites'};
 
 /* Score 0–100 pour une espèce et une heure */
 function score(sp,h,ctx={}){
@@ -436,14 +452,16 @@ function score(sp,h,ctx={}){
   f.wind=windPen(h.wind||0,h.gust||0);
   f.rain=sp.rain?1-sp.rain*clamp((h.rain12||0)/10):1;
   f.hab=ctx.hab&&sp.hab[ctx.hab]!=null?.55+.45*sp.hab[ctx.hab]:1;
+  const lim=ctx.lim!==undefined?ctx.lim:(typeof globalThis!=='undefined'?globalThis.__etaleLim:null);
+  f.safe=lim&&((h.wind||0)>lim.wind||(h.gust||0)>lim.gust||(h.wave||0)>lim.wave)?.15:1;
   const core=.32*f.tide+.28*f.light+.2*f.waves+.12*f.press+.08*f.moon;
-  const s=100*Math.pow(f.season,.7)*(.25+.75*f.temp)*core*f.coef*f.wind*f.rain*f.hab;
+  const s=100*Math.pow(f.season,.7)*(.25+.75*f.temp)*core*f.coef*f.wind*f.rain*f.hab*f.safe;
   return {s:Math.round(clamp(s,0,100)),f};
 }
 
 function reasons(f,n=3){
-  const keys=['tide','light','waves','temp','season','press','moon','coef','wind','rain','hab'];
-  const best=keys.filter(k=>f[k]>=.85&&k!=='wind'&&k!=='rain'&&k!=='hab'&&k!=='moon').sort((a,b)=>f[b]-f[a]).slice(0,n);
+  const keys=['tide','light','waves','temp','season','press','moon','coef','wind','rain','hab','safe'];
+  const best=keys.filter(k=>f[k]>=.85&&k!=='wind'&&k!=='rain'&&k!=='hab'&&k!=='moon'&&k!=='safe').sort((a,b)=>f[b]-f[a]).slice(0,n);
   const worst=keys.filter(k=>f[k]<.55).sort((a,b)=>f[a]-f[b]).slice(0,2);
   return {best,worst};
 }
@@ -645,6 +663,7 @@ const overlays={
  'Relief sous-marin détaillé (Shom, Litto3D)':relief,
  'Profondeurs (EMODnet)':wms('https://ows.emodnet-bathymetry.eu/wms','emodnet:mean_multicolour',{opacity:.55,attribution:'EMODnet Bathymetry'}),
  'Limites de pêche (Shom)':SHOMW('LIMITES_PECHE_PYR_PNG_3857',17),
+ 'Aires marines protégées (OFB)':wms('https://wxs.ofb.fr/geoserver/gestion/wms','gestion:ges_omon_amp_ofb_pol_3857_vue',{opacity:.45,attribution:'OFB'}),
  'Mes spots':L.layerGroup(),
  'Mes prises':L.layerGroup()
 };
@@ -666,7 +685,8 @@ map.on('click',e=>{if(PROF.mode)return profClick(e.latlng);selectPoint(e.latlng.
 
 let SANDBOX=false;try{SANDBOX=window.top!==window.self||!/^(https?|file):$/.test(location.protocol)}catch(e){SANDBOX=true}
 const ERDDAP='https://erddap.emodnet.eu/erddap/griddap/bathymetry_dtm_2024.json';
-async function getJSON(u){let r;try{r=await fetch(u)}catch(e){throw new Error('connexion bloquée ou impossible')}if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+const OFFREC={on:false};
+async function getJSON(u){let r;try{r=await fetch(u)}catch(e){throw new Error('connexion bloquée ou impossible')}if(!r.ok)throw new Error('HTTP '+r.status);if(OFFREC.on&&'caches' in window){try{const c=await caches.open('etale-offline');await c.put(u,r.clone())}catch(e){}}return r.json()}
 async function fetchConditions(lat,lon,range='past_days=1&forecast_days=7'){
   const ll=`latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}`;
   const fcU=`https://api.open-meteo.com/v1/forecast?${ll}&hourly=temperature_2m,precipitation,pressure_msl,cloud_cover,wind_speed_10m,wind_direction_10m,wind_gusts_10m&daily=sunrise,sunset&timezone=auto&timeformat=unixtime&${range}`;
@@ -704,6 +724,7 @@ async function fetchSubstrateEU(lat,lon){
 
 async function selectPoint(lat,lon,spotId=null,mine=false){
   S.pt={lat,lon};S.spotId=spotId;S.mine=mine;S.loading=true;S.data=null;S.depth=S.sub=null;S.why=null;
+  S.amp=undefined;ampAt(lat,lon).then(a=>{if(S.pt.lat===lat&&S.pt.lon===lon){S.amp=a;if(!S.loading)renderCond()}}).catch(()=>{if(S.pt.lat===lat&&S.pt.lon===lon){S.amp=null;if(!S.loading)renderCond()}});
   analyzeSpot(lat,lon).then(w=>{if(S.pt.lat===lat&&S.pt.lon===lon){S.why=w;if(!S.loading)renderCond()}}).catch(()=>{});
   try{localStorage.setItem('etale.last',JSON.stringify(S.pt))}catch(e){}
   if(!probe) probe=L.marker([lat,lon],{icon:L.divIcon({className:'',html:'<div class="probe"></div>',iconSize:[22,22],iconAnchor:[11,11]}),interactive:false,keyboard:false}).addTo(map); else probe.setLatLng([lat,lon]);
@@ -718,16 +739,16 @@ async function selectPoint(lat,lon,spotId=null,mine=false){
 
 /* ---------- Onglets ---------- */
 /* ---------- Navigation : 4 groupes, sous-onglets, panneau glissant ---------- */
-const GROUP={cond:'spot',win:'prev',plan:'prev',find:'find',log:'log',stats:'log'};
-const SUB={prev:[['win','Fenêtres'],['plan','Planifier']],log:[['log','Carnet'],['stats','Stats']]};
-const NAV={last:{spot:'cond',prev:'win',find:'find',log:'log'},tab:'cond'};
+const GROUP={cond:'spot',win:'prev',plan:'prev',find:'find',log:'log',stats:'log',sea:'sea',prep:'sea'};
+const SUB={prev:[['win','Fenêtres'],['plan','Planifier']],log:[['log','Carnet'],['stats','Stats']],sea:[['sea','Navigation'],['prep','Préparer']]};
+const NAV={last:{spot:'cond',prev:'win',find:'find',log:'log',sea:'sea'},tab:'cond'};
 function showTab(p,opt={}){
   const g=GROUP[p];NAV.tab=p;NAV.last[g]=p;
   document.querySelectorAll('#bnav button').forEach(b=>b.setAttribute('aria-current',b.dataset.g===g));
   document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
   const sn=$('#subnav');if(SUB[g]){sn.classList.add('on');sn.innerHTML=SUB[g].map(([k,l])=>`<button data-sp2="${k}" aria-pressed="${k===p}">${l}</button>`).join('');sn.querySelectorAll('[data-sp2]').forEach(b=>b.onclick=()=>showTab(b.dataset.sp2))}else{sn.classList.remove('on');sn.innerHTML=''}
   $('#panes').scrollTop=0;
-  if(p==='stats')renderStats();if(p==='log')renderLog();if(p==='plan')renderPlan();if(p==='find')renderFind();if(p==='win')renderWin();
+  if(p==='stats')renderStats();if(p==='log')renderLog();if(p==='plan')renderPlan();if(p==='find')renderFind();if(p==='win')renderWin();if(p==='sea')renderSea();if(p==='prep')renderPrep();
   if(opt.snap)setSnap(opt.snap);else if((SHEET.snap==='peek'||SHEET.snap==='mini')&&p!=='cond')setSnap('half');
 }
 document.querySelectorAll('#bnav button').forEach(b=>b.onclick=()=>{const g=b.dataset.g,cur=GROUP[NAV.tab]===g;
@@ -804,13 +825,15 @@ function renderCond(){
   el.innerHTML=head+`
   <div class="hero" id="hero">${heroSkeleton()}</div>
   <div class="gauges" id="gauges">${SPECIES.map(sp=>`<button class="gauge" data-g2="${sp.id}"><svg viewBox="0 0 66 66"><circle cx="33" cy="33" r="27" fill="none" stroke="var(--soft)" stroke-width="7"/><circle class="ring" cx="33" cy="33" r="27" fill="none" stroke="var(--sea)" stroke-width="7" stroke-linecap="round" stroke-dasharray="169.6" stroke-dashoffset="169.6" transform="rotate(-90 33 33)"/><g transform="translate(15 21)" fill="var(--ink)" opacity=".8">${silhouette(sp.id)}</g></svg><div class="sc">–</div><div class="nm">${esc(sp.name)}</div></button>`).join('')}</div>
-  <div class="qact"><button class="btn pri" id="bSpot">${S.spotId?'Modifier le spot':'Enregistrer le spot'}</button><button class="btn" id="bShare">Voir les fenêtres</button></div>
+  <div class="qact"><button class="btn pri" id="bSpot">${S.spotId?'Modifier le spot':'Enregistrer le spot'}</button><button class="btn" id="bShare">Voir les fenêtres</button><button class="btn" id="bGo">Y aller</button><button class="btn" id="bSh" ${S.spotId?'':'hidden'}>Partager le spot</button></div>
   ${!D.hasMarine?'<p class="alert">Pas de données marines à ce point (à terre ou trop près de la côte pour le modèle). Clique un peu plus au large.</p>':''}
   <h3 id="ctime">Détails</h3>
   <div class="grid" id="cgrid">${gridHTML(h)}</div>
   ${nextEx.length?`<p class="sub" style="margin-top:8px">Prochaines marées : ${nextEx.map(e=>`<b>${e.type}</b> ${fD(e.t)===fD(Date.now())?'':fD(e.t)+' '}${fT(e.t)}`).join(' · ')}</p>`:''}
   <h3>Pourquoi ce spot ?</h3>
   ${whyHTML()}
+  <h3>Aires protégées</h3>
+  ${ampHTML()}
   <h3>Marée et houle</h3>
   <div class="fig" id="tfig"><svg></svg></div>
   <div class="sub"><span style="color:var(--sea)">━</span> hauteur d'eau (modèle) · <span style="color:var(--mag)">┅</span> houle</div>
@@ -820,6 +843,8 @@ function renderCond(){
   el.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>viewAs(b.dataset.view));
   $('#bSpot').onclick=()=>spotForm(S.spotId?DB.spots.find(s=>s.id===S.spotId):null);
   $('#bShare').onclick=()=>showTab('win',{snap:'full'});
+  $('#bGo').onclick=()=>{const sp=S.spotId&&DB.spots.find(x=>x.id===S.spotId);navTo({lat:S.pt.lat,lng:S.pt.lon,name:sp?sp.name:'point sélectionné'})};
+  $('#bSh').onclick=()=>shareSpots([DB.spots.find(x=>x.id===S.spotId)]);
   el.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{S.sel=b.dataset.sp;showTab('win');renderWin()});
   el.querySelectorAll('[data-g2]').forEach(b=>b.onclick=()=>{S.sel=b.dataset.g2;showTab('win',{snap:'full'})});
   updateHero(true);
@@ -845,7 +870,7 @@ function countTo(el,to,dec=0){if(!el)return;if(to==null||isNaN(to)){el.textConte
   if(matchMedia('(prefers-reduced-motion: reduce)').matches||Math.abs(to-from)<.05){el.textContent=to.toLocaleString('fr-FR',{minimumFractionDigits:dec,maximumFractionDigits:dec});return}
   const t0=performance.now(),d=550;const f=now=>{const k=Math.min(1,(now-t0)/d),e=1-Math.pow(1-k,3),v=from+(to-from)*e;el.textContent=v.toLocaleString('fr-FR',{minimumFractionDigits:dec,maximumFractionDigits:dec});if(k<1)requestAnimationFrame(f)};requestAnimationFrame(f)}
 function gridHTML(h){
-  return `<div class="cell"><div class="k">Rafales</div><div class="v num">${r0(h.gust)} <small>km/h</small></div><div class="sub">${r0(h.wind/1.852)} nd de vent moyen</div></div>
+  return limWarn(h)+`<div class="cell"><div class="k">Rafales</div><div class="v num">${r0(h.gust)} <small>km/h</small></div><div class="sub">${r0(h.wind/1.852)} nd de vent moyen</div></div>
     <div class="cell"><div class="k">Pression</div><div class="v num">${r0(h.press)} <small>hPa</small></div><div class="sub">${h.dp==null?'':(h.dp>0?'+':'')+r1(h.dp)+' hPa/3 h'}</div></div>
     <div class="cell"><div class="k">Courant</div><div class="v num">${h.cur==null?'—':r1(h.cur/1.852)} <small>nd</small></div><div class="sub">${h.curdir==null?'':'vers '+dirName(h.curdir)}</div></div>
     <div class="cell"><div class="k">Lune</div><div class="v num" style="font-size:16px">${h.moon.name}</div><div class="sub">${Math.round(h.moon.illum*100)} % éclairée</div></div>
@@ -1157,11 +1182,16 @@ function renderLog(){
    <div class="sub">${fDT(c.time)}${c.spotId?' · '+esc((DB.spots.find(s=>s.id===c.spotId)||{}).name||''):''}${c.tech?' · '+esc(c.tech):''}</div>
    ${c.food&&c.food.length?`<div class="sub">Estomac : ${c.food.map(esc).join(', ')}</div>`:''}
    ${c.cond?`<div class="sub">${condLine(c.cond)}</div>`:''}</div>
-   <button class="btn sm" data-ed="${c.id}">Modifier</button></div>`).join(''):'<p class="sub">Aucune prise pour l\'instant. Clique un point ou un spot puis « Ajouter une prise ».</p>'}</div>
+   <div class="row" style="gap:4px;flex-direction:column"><button class="btn sm" data-ed="${c.id}">Modifier</button><button class="btn sm" data-shc="${c.id}">Partager</button></div></div>`).join(''):'<p class="sub">Aucune prise pour l\'instant. Clique un point ou un spot puis « Ajouter une prise ».</p>'}</div>
   <h3>Spots</h3>
   <div class="list">${DB.spots.length?DB.spots.map(s=>`<div class="it"><span class="ph" style="background:var(--sea2);color:var(--sea);font-weight:700">${esc((s.bottom||'?').slice(0,6))}</span>
    <div><div class="t">${esc(s.name)}</div><div class="sub">${esc(s.access||'')}${s.depth?' · '+esc(s.depth)+' m':''} · ${DB.catches.filter(c=>c.spotId===s.id).length} prise(s)</div>${s.notes?`<div class="sub">${esc(s.notes)}</div>`:''}</div>
    <button class="btn sm" data-go="${s.id}">Voir</button></div>`).join(''):'<p class="sub">Aucun spot. Sélectionne un point sur la carte puis « Enregistrer ce spot ».</p>'}</div>
+  ${DB.spots.length?'<div class="row" style="margin-top:8px"><button class="btn sm" id="shAll">Partager mes spots</button></div><p class="note">Crée un lien (ou un fichier s\'ils sont nombreux) que tes amis ouvrent pour ajouter tes spots à leur carnet. Les prises ne sont pas partagées.</p>':''}
+  <h3>Relevés du sondeur</h3>
+  <div class="list">${(DB.sonar||[]).map(s=>`<div class="it" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(s.name)}</div><div class="sub">${s.n} points${s.min!=null?' · '+r1(s.min)+' à '+r1(s.max)+' m':''}</div></div><div class="row" style="gap:4px"><button class="btn sm" data-sv="${s.id}">${SEA.shown.has('s:'+s.id)?'Masquer':'Voir'}</button><button class="btn sm" data-sd="${s.id}">✕</button></div></div>`).join('')}</div>
+  <label class="btn sm" style="display:inline-flex;align-items:center;margin-top:8px">Importer un relevé (GPX, CSV)<input type="file" id="sonImp" accept=".gpx,.csv,.txt,application/gpx+xml,text/csv" hidden></label>
+  <p class="note">Exporte tes waypoints ou traces depuis ton sondeur ou son appli (Garmin, Lowrance, Humminbird…) en GPX, ou en CSV avec des colonnes latitude, longitude et profondeur. Les points s'affichent sur la carte, colorés selon la profondeur.</p>
   <h3>Sauvegarde</h3>
   <div class="row"><button class="btn sm" id="exp">Exporter (JSON)</button><label class="btn sm" style="display:inline-flex;align-items:center">Importer<input type="file" id="imp" accept=".json,application/json" hidden></label></div>
   <p class="note">L'export inclut les photos. Pense à exporter régulièrement : effacer les données du navigateur supprime le carnet.</p>`;
@@ -1170,6 +1200,11 @@ function renderLog(){
   el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const s=DB.spots.find(x=>x.id===b.dataset.go);map.setView([s.lat,s.lon],14);selectPoint(s.lat,s.lon,s.id);showTab('cond')});
   el.querySelectorAll('[data-ph]').forEach(b=>b.onclick=async()=>{const p=await idb.get(b.dataset.ph).catch(()=>null);if(p)openModal(`<img src="${p}" alt="" style="width:100%;border-radius:10px"><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-x>Fermer</button></div>`)});
   $('#exp').onclick=exportData;$('#imp').onchange=importData;
+  el.querySelectorAll('[data-shc]').forEach(b=>b.onclick=()=>shareCatch(DB.catches.find(c=>c.id===b.dataset.shc)));
+  const sa=$('#shAll');if(sa)sa.onclick=()=>shareSpots(DB.spots);
+  $('#sonImp').onchange=sonarImport;
+  el.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>sonarShow(b.dataset.sv));
+  el.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>sonarDel(b.dataset.sd,b));
 }
 const condLine=c=>[c.tide&&({montant:'montant',descendant:'descendant',haute:'étale haute',basse:'étale basse'})[c.tide],c.light,c.wind!=null&&r0(c.wind)+' km/h '+dirName(c.wdir),c.wave!=null&&r1(c.wave)+' m',c.sst!=null&&r1(c.sst)+' °C',c.moon].filter(Boolean).map(esc).join(' · ');
 
@@ -1182,15 +1217,17 @@ const opts=(arr,v)=>arr.map(a=>`<option ${a===v?'selected':''}>${esc(a)}</option
 const subToBottom={roche:'Roche',grossier:'Mixte',mixte:'Mixte',sable:'Sable',vase:'Vase',biogenique:'Herbier'};
 
 function spotForm(s,forceNew){
-  const isNew=!s||!!forceNew; s=s||{id:uid(),lat:S.pt.lat,lon:S.pt.lon,name:'',access:'Bord',bottom:S.sub?subToBottom[S.sub]:'Roche',depth:S.depth?Math.round(S.depth):'',notes:''};
+  const isNew=!s||!!forceNew; s=s||{id:uid(),lat:S.pt.lat,lon:S.pt.lon,name:'',access:({kayak:'Kayak',bateau:'Bateau'})[PROFILE.type]||'Bord',bottom:S.sub?subToBottom[S.sub]:'Roche',depth:S.depth?Math.round(S.depth):'',notes:''};
   openModal(`<h2>${isNew?'Nouveau spot':'Modifier le spot'}</h2><p class="sub">${s.lat.toFixed(5)}, ${s.lon.toFixed(5)}</p>
   <form class="form" id="f"><label class="full">Nom<input name="name" required value="${esc(s.name)}" placeholder="ex. Pointe du Grouin, tombant nord"></label>
   <label>Accès<select name="access">${opts(ACCESS,s.access)}</select></label><label>Type de fond<select name="bottom">${opts(BOTTOM,s.bottom)}</select></label>
   <label>Profondeur (m)<input name="depth" type="number" step="0.5" value="${esc(s.depth)}"></label><label>&nbsp;<span class="sub">Pré-rempli depuis EMODnet si disponible</span></label>
   <label class="full">Notes<textarea name="notes" placeholder="Accès, parking, marée idéale, dangers…">${esc(s.notes)}</textarea></label>
-  <div class="full row" style="justify-content:space-between">${isNew?'<span></span>':'<button type="button" class="btn" id="del">Supprimer</button>'}<div class="row"><button type="button" class="btn" data-x>Annuler</button><button class="btn pri">Enregistrer</button></div></div></form>`);
+  <div class="full row" style="justify-content:space-between">${isNew?'<span></span>':'<div class="row"><button type="button" class="btn" id="del">Supprimer</button><button type="button" class="btn" id="shs">Partager</button></div>'}<div class="row"><button type="button" class="btn" data-x>Annuler</button><button class="btn pri">Enregistrer</button></div></div></form>`);
+  const shs=$('#shs');if(shs)shs.onclick=()=>shareSpots([s]);
   $('#f').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);Object.assign(s,{name:fd.get('name').trim(),access:fd.get('access'),bottom:fd.get('bottom'),depth:fd.get('depth'),notes:fd.get('notes')});
-    if(isNew)DB.spots.push(s);save();drawMarkers();closeModal();S.spotId=s.id;renderCond();toast('Spot enregistré')};
+    if(isNew)DB.spots.push(s);save();drawMarkers();closeModal();S.spotId=s.id;renderCond();
+    const strong=S.amp&&S.amp.filter(x=>AMP_STRONG.test(x.type));toast(strong&&strong.length?'Spot enregistré · attention, '+strong[0].type.toLowerCase()+' : vérifie la réglementation':'Spot enregistré')};
   const d=$('#del');if(d)d.onclick=()=>{if(d.dataset.c){DB.spots=DB.spots.filter(x=>x.id!==s.id);DB.catches.forEach(c=>{if(c.spotId===s.id){c.spotId=null;c.lat=s.lat;c.lon=s.lon}});save();drawMarkers();closeModal();S.spotId=null;renderCond();toast('Spot supprimé')}else{d.dataset.c=1;d.textContent='Confirmer la suppression';d.classList.add('mag')}};
 }
 
@@ -1209,10 +1246,11 @@ function catchForm(c,spotId){
   <label>Date et heure<input name="time" type="datetime-local" value="${localISO(c.time)}"></label>
   <label>Spot<select name="spotId"><option value="">${c.lat!=null&&!c.spotId?'Point sélectionné':'— aucun —'}</option>${DB.spots.map(s=>`<option value="${s.id}" ${s.id===c.spotId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
   <label>Technique<select name="tech">${opts(TECH,c.tech)}</select></label>
-  <label>Leurre / appât<input name="lure" value="${esc(c.lure)}" placeholder="ex. shad 12 cm blanc"></label>
+  <label>Leurre / appât<input name="lure" list="lures" value="${esc(c.lure)}" placeholder="ex. shad 12 cm blanc"><datalist id="lures">${[...new Set(DB.catches.map(x=>(x.lure||'').trim()).filter(Boolean))].map(l=>`<option value="${esc(l)}">`).join('')}</datalist></label>
   <div class="full"><div class="sub" style="margin-bottom:6px">Contenu de l'estomac</div><div class="row" id="food">${FOOD.map(f=>`<button type="button" class="chip" aria-pressed="${food.has(f)}">${esc(f)}</button>`).join('')}</div>
    <input name="foodx" style="margin-top:8px;width:100%" placeholder="Autre (séparer par des virgules)" value="${esc([...food].filter(f=>!FOOD.includes(f)).join(', '))}"></div>
   <label class="full">Photo<input name="photo" type="file" accept="image/*" style="padding-top:8px"></label>
+  <div class="full"><button type="button" class="btn sm" id="meas">Mesurer le poisson sur la photo</button></div>
   ${c.thumb?`<div class="full"><img src="${c.thumb}" alt="" style="height:80px;border-radius:8px"></div>`:''}
   <label class="full" style="display:flex;gap:8px;align-items:center;color:var(--ink)"><input type="checkbox" name="released" ${c.released?'checked':''}> Poisson relâché</label>
   <label class="full">Notes<textarea name="notes" placeholder="Couleur de l'eau, activité en surface, oiseaux…">${esc(c.notes)}</textarea></label>
@@ -1226,6 +1264,8 @@ function catchForm(c,spotId){
     if(sp.recfishing)w.push('Espèce soumise à déclaration RecFishing (même relâchée).');}
     $('#warn').innerHTML=w.map(x=>`<div class="alert">${esc(x)}</div>`).join('')};
   f.oninput=check;check();
+  $('#meas').onclick=async()=>{const file=f.photo.files[0];let src=null;if(file)src=URL.createObjectURL(file);else src=await idb.get(c.id).catch(()=>null);
+    if(!src)return toast('Ajoute d\'abord une photo du poisson avec un objet de référence');measurePhoto(src,v=>{f.size.value=v;check()})};
   f.onsubmit=async e=>{e.preventDefault();$('#sv').innerHTML='<span class="spin"></span>';
     const fd=new FormData(f);
     const chosen=[...f.querySelectorAll('#food .chip[aria-pressed=true]')].map(b=>b.textContent).concat(String(fd.get('foodx')||'').split(',').map(x=>x.trim()).filter(Boolean));
@@ -1258,6 +1298,8 @@ function resize(file,max,q){return new Promise((res,rej)=>{const img=new Image()
 
 async function exportData(){
   const photos={};for(const c of DB.catches){const p=await idb.get(c.id).catch(()=>null);if(p)photos[c.id]=p}
+  for(const t of DB.tracks||[]){const p=await idb.get('trk:'+t.id).catch(()=>null);if(p)photos['trk:'+t.id]=p}
+  for(const t of DB.sonar||[]){const p=await idb.get('son:'+t.id).catch(()=>null);if(p)photos['son:'+t.id]=p}
   const blob=new Blob([JSON.stringify({app:'etale',v:1,date:new Date().toISOString(),...DB,photos})],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=`etale-carnet-${new Date().toISOString().slice(0,10)}.json`;document.body.appendChild(a);a.click();a.remove();toast('Export prêt');
 }
@@ -1266,6 +1308,7 @@ async function importData(e){
   try{const j=JSON.parse(await file.text());if(!Array.isArray(j.spots)||!Array.isArray(j.catches))throw 0;
     const ids=new Set(DB.spots.map(s=>s.id)),cids=new Set(DB.catches.map(c=>c.id));
     j.spots.forEach(s=>{if(!ids.has(s.id))DB.spots.push(s)});j.catches.forEach(c=>{if(!cids.has(c.id))DB.catches.push(c)});
+    for(const k of ['tracks','sonar'])if(Array.isArray(j[k])){DB[k]=DB[k]||[];const has=new Set(DB[k].map(x=>x.id));j[k].forEach(x=>{if(!has.has(x.id))DB[k].push(x)})}
     for(const [k,v] of Object.entries(j.photos||{}))await idb.set(k,v).catch(()=>{});
     save();drawMarkers();renderLog();toast('Import terminé')}catch(err){toast('Fichier non reconnu')}
 }
@@ -1286,6 +1329,10 @@ function renderStats(){
   <h3>Phase de marée des prises</h3>${withC.length?bars(tally(withC,c=>({montant:'Montant',descendant:'Descendant',haute:'Étale haute',basse:'Étale basse'})[c.cond.tide]),withC.length):'<p class="sub">Aucune prise avec conditions.</p>'}
   <h3>Moment de la journée</h3>${withC.length?bars(tally(withC,c=>({aube:'Aube',jour:'Jour',crepuscule:'Crépuscule',nuit:'Nuit'})[c.cond.light]),withC.length):''}
   <h3>Techniques</h3>${bars(tally(cs,c=>c.tech),cs.length)}
+  <h3>Leurres et appâts qui marchent</h3>${(()=>{const nl=v=>{v=String(v||'').trim();return v?v[0].toUpperCase()+v.slice(1).toLowerCase():''};const wl=cs.filter(c=>nl(c.lure));if(!wl.length)return '<p class="sub">Renseigne le leurre ou l\'appât dans tes prises pour voir ce qui marche.</p>';
+    const t=tally(wl,c=>nl(c.lure));const best=Object.entries(by).map(([k,a])=>{const tt=tally(a,c=>nl(c.lure));return tt.length?`<div class="sub">${esc(k)} : <b>${esc(tt[0][0])}</b> (${tt[0][1]} prise${tt[0][1]>1?'s':''})</div>`:''}).join('');
+    const ctx=t.slice(0,4).map(([l])=>{const a=wl.filter(c=>nl(c.lure)===l&&c.cond);if(a.length<2)return '';const L1=tally(a,c=>({aube:'aube',jour:'jour',crepuscule:'crépuscule',nuit:'nuit'})[c.cond.light])[0],T1=tally(a,c=>({montant:'à la montante',descendant:'à la descente',haute:'à l\'étale haute',basse:'à l\'étale basse'})[c.cond.tide])[0];return `<div class="sub">${esc(l)} : surtout ${L1?esc(L1[0]):''}${T1?', '+esc(T1[0]):''}</div>`}).join('');
+    return bars(t.slice(0,8),wl.length)+'<div style="margin-top:8px">'+best+'</div>'+(ctx?'<div style="margin-top:6px">'+ctx+'</div>':'')})()}
   <h3>Indice personnel</h3>
   <label class="row" style="gap:8px"><input type="checkbox" id="perso" ${S.perso?'checked':''} style="width:20px;height:20px"> Ajuster l'indice avec mes prises</label>
   <p class="note">Dès 5 prises d'une espèce avec conditions enregistrées, ses préférences de marée et de lumière sont ajustées à 40 % sur ta répartition réelle (par exemple, si tes bars sortent surtout au crépuscule en début de montant, ces créneaux pèsent plus). Espèces concernées : ${SPECIES.map(P).filter(x=>x.personal).map(x=>esc(x.name)+' ('+x.personal+')').join(', ')||'aucune pour l\'instant'}.</p>`;
@@ -1349,7 +1396,8 @@ function locate(){
     if(!ME.marker){ME.circle=L.circle([la,lo],{radius:ac,color:'#1a73e8',weight:1,fillOpacity:.12,interactive:false}).addTo(map);
       ME.marker=L.circleMarker([la,lo],{radius:8,color:'#fff',weight:3,fillColor:'#1a73e8',fillOpacity:1}).bindTooltip('Ma position').on('click',ev=>{L.DomEvent.stopPropagation(ev);locate()}).addTo(map)}
     else{ME.marker.setLatLng([la,lo]);ME.circle.setLatLng([la,lo]).setRadius(ac)}
-    if(ME.first){ME.first=false;map.setView([la,lo],15);selectPoint(la,lo,null,true);showTab('cond',{snap:'peek'})}
+    try{seaPos(p)}catch(e){}
+    if(ME.first){ME.first=false;if(GROUP[NAV.tab]==='sea'){map.setView([la,lo],Math.max(map.getZoom(),13))}else{map.setView([la,lo],15);selectPoint(la,lo,null,true);showTab('cond',{snap:'peek'})}}
     else if(S.mine&&S.pt&&Math.hypot((S.pt.lat-la)*111320,(S.pt.lon-lo)*111320*Math.cos(la*Math.PI/180))>300)selectPoint(la,lo,null,true);
     else if(S.mine&&!S.loading)renderCond();
   },err=>{navigator.geolocation.clearWatch(ME.watch);ME.watch=null;$('#locbtn').classList.remove('on');$('#locate').classList.remove('on');
@@ -1394,6 +1442,472 @@ function compassOff(){
 $('#compass').onclick=ev=>{ev.stopPropagation();CMP.mode==='heading'?(compassOff(),toast('Nord en haut')):compassOn()};
 L.DomEvent.disableClickPropagation($('#compass'));
 needle();
+
+/* ====================================================================
+   En mer : position, retour au spot, trace, mouillage, sécurité
+   Préparer : profil, alertes, zones hors ligne
+   ==================================================================== */
+const NM=1852;
+const brg=(a,b)=>{const t=Math.PI/180,p1=a.lat*t,p2=b.lat*t,dl=(b.lng-a.lng)*t;return (Math.atan2(Math.sin(dl)*Math.cos(p2),Math.cos(p1)*Math.sin(p2)-Math.sin(p1)*Math.cos(p2)*Math.cos(dl))/t+360)%360};
+const fDist=m=>m==null?'—':m<1000?r0(m)+' m':r1(m/NM)+' mn';
+const fDur=s=>{if(s==null||!isFinite(s))return '—';s=Math.round(s/60);return s<60?s+' min':Math.floor(s/60)+' h '+String(s%60).padStart(2,'0')};
+const dms=(v,p,n)=>{const a=Math.abs(v),d=Math.floor(a),m=(a-d)*60;return `${d}°${m.toFixed(3).replace('.',',')}′ ${v>=0?p:n}`};
+const posTxt=(la,lo)=>dms(la,'N','S')+' · '+dms(lo,'E','O');
+const kn=ms=>ms==null?null:ms*3600/NM;
+const lsGet=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k));return v??d}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+
+const SEA={go:null,goLine:null,goMk:null,trk:null,trkLine:null,anchor:null,anchorL:null,alarm:null,actx:null,wl:null,speed:null,course:null,shown:new Map()};
+const overlaysSea={traces:L.layerGroup().addTo(map),sonar:L.layerGroup().addTo(map),amp:null};
+
+function startGPS(){if(ME.watch==null)locate()}
+async function keepAwake(){
+  const need=!!(SEA.go||SEA.trk||SEA.anchor);
+  try{if(need&&!SEA.wl&&navigator.wakeLock){SEA.wl=await navigator.wakeLock.request('screen');SEA.wl.addEventListener('release',()=>{SEA.wl=null})}
+    else if(!need&&SEA.wl){await SEA.wl.release();SEA.wl=null}}catch(e){}
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')keepAwake()});
+
+/* Appelée à chaque nouvelle position GPS */
+function seaPos(p){
+  const c=p.coords,ll={lat:c.latitude,lng:c.longitude};
+  SEA.speed=c.speed!=null&&!isNaN(c.speed)?c.speed:null;
+  SEA.course=c.heading!=null&&!isNaN(c.heading)?c.heading:null;
+  const T=SEA.trk;
+  if(T&&c.accuracy<=60){const l=T.pts[T.pts.length-1];
+    if(!l||hav({lat:l[0],lng:l[1]},ll)>=Math.max(8,c.accuracy*.5)){T.pts.push([+c.latitude.toFixed(6),+c.longitude.toFixed(6),Date.now()]);if(SEA.trkLine)SEA.trkLine.addLatLng(ll);if(T.pts.length%5===0)lsSet('etale.trk.cur',T)}}
+  const A=SEA.anchor;
+  if(A){A.d=hav(A,ll);A.acc=c.accuracy;if(c.accuracy<Math.max(A.r,25)){A.out=A.d>A.r?(A.out||0)+1:0;if(A.out>=2&&!SEA.alarm)alarmOn()}}
+  if(SEA.go)drawGo();
+  seaLive();
+}
+
+/* ---------- Retour au spot ---------- */
+function navTo(t){
+  SEA.go=t;startGPS();
+  if(!SEA.goMk)SEA.goMk=L.marker([t.lat,t.lng],{icon:L.divIcon({className:'',html:'<div class="gotgt"></div>',iconSize:[28,28],iconAnchor:[14,14]}),interactive:false,keyboard:false}).addTo(map);else SEA.goMk.setLatLng([t.lat,t.lng]);
+  drawGo();keepAwake();showTab('sea');seaLive();toast('Cap sur '+t.name);
+}
+function goStop(){SEA.go=null;[SEA.goMk,SEA.goLine].forEach(l=>l&&map.removeLayer(l));SEA.goMk=SEA.goLine=null;keepAwake();renderSea()}
+function goInfo(){
+  if(!SEA.go||ME.lat==null)return null;const me={lat:ME.lat,lng:ME.lon},d=hav(me,SEA.go),b=brg(me,SEA.go);
+  const head=CMP.mode==='heading'&&CMP.h!=null?CMP.h:(SEA.course!=null&&SEA.speed>.5?SEA.course:null);
+  return {d,b,head,rel:head!=null?(b-head+360)%360:null,eta:SEA.speed>.5?d/SEA.speed:null};
+}
+function drawGo(){if(!SEA.go||ME.lat==null)return;const pts=[[ME.lat,ME.lon],[SEA.go.lat,SEA.go.lng]];
+  if(!SEA.goLine)SEA.goLine=L.polyline(pts,{color:'#c0136c',weight:3,dashArray:'8 8',interactive:false}).addTo(map);else SEA.goLine.setLatLngs(pts)}
+
+/* ---------- Trace de sortie ---------- */
+const trkDist=pts=>{let d=0;for(let i=1;i<pts.length;i++)d+=hav({lat:pts[i-1][0],lng:pts[i-1][1]},{lat:pts[i][0],lng:pts[i][1]});return d};
+function trkStart(resume){
+  startGPS();SEA.trk=resume||{id:uid(),start:Date.now(),pts:[]};
+  SEA.trkLine=L.polyline(SEA.trk.pts.map(p=>[p[0],p[1]]),{color:'#0a5d78',weight:4,opacity:.9,interactive:false}).addTo(map);
+  lsSet('etale.trk.cur',SEA.trk);keepAwake();renderSea();if(!resume)toast('Enregistrement de la trace lancé');
+}
+async function trkStop(){
+  const T=SEA.trk;SEA.trk=null;try{localStorage.removeItem('etale.trk.cur')}catch(e){}
+  if(SEA.trkLine){map.removeLayer(SEA.trkLine);SEA.trkLine=null}keepAwake();
+  if(T&&T.pts.length>=2){const meta={id:T.id,name:'Sortie du '+fD(T.start),start:T.start,end:Date.now(),dist:trkDist(T.pts),n:T.pts.length};
+    DB.tracks=DB.tracks||[];DB.tracks.unshift(meta);save();await idb.set('trk:'+T.id,T.pts).catch(()=>{});toast('Trace enregistrée : '+fDist(meta.dist));trkShow(meta.id,true)}
+  else toast('Trace trop courte, non enregistrée');
+  renderSea();
+}
+async function trkShow(id,on){
+  const cur=SEA.shown.get(id);if(cur){overlaysSea.traces.removeLayer(cur);SEA.shown.delete(id)}
+  if(on===false||(on===undefined&&cur)){renderSea();return}
+  const pts=await idb.get('trk:'+id).catch(()=>null);if(!pts||!pts.length)return toast('Points de la trace introuvables');
+  const l=L.polyline(pts.map(p=>[p[0],p[1]]),{color:'#c0136c',weight:3.5,opacity:.85}).bindTooltip(esc((DB.tracks.find(t=>t.id===id)||{}).name||'Trace'));
+  overlaysSea.traces.addLayer(l);SEA.shown.set(id,l);map.fitBounds(l.getBounds(),{padding:[40,40],maxZoom:15});renderSea();
+}
+async function trkGPX(id){
+  const t=DB.tracks.find(x=>x.id===id),pts=await idb.get('trk:'+id).catch(()=>null);if(!pts)return;
+  const x=`<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Étale" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(t.name)}</name><trkseg>${pts.map(p=>`<trkpt lat="${p[0]}" lon="${p[1]}"><time>${new Date(p[2]).toISOString()}</time></trkpt>`).join('')}</trkseg></trk></gpx>`;
+  dl(new Blob([x],{type:'application/gpx+xml'}),`etale-${new Date(t.start).toISOString().slice(0,10)}.gpx`);
+}
+function trkDel(id,btn){if(!btn.dataset.c){btn.dataset.c=1;btn.textContent='Confirmer';btn.classList.add('mag');return}
+  trkShow(id,false);DB.tracks=DB.tracks.filter(t=>t.id!==id);save();idb.del('trk:'+id).catch(()=>{});renderSea()}
+function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+
+/* ---------- Alarme de mouillage ---------- */
+function unlockAudio(){try{SEA.actx=SEA.actx||new (window.AudioContext||window.webkitAudioContext)();SEA.actx.resume()}catch(e){}}
+function anchorSet(r){
+  startGPS();if(ME.lat==null)return toast('Position pas encore trouvée : réessaie dans quelques secondes');
+  unlockAudio();SEA.anchor={lat:ME.lat,lng:ME.lon,r,d:0,out:0,acc:ME.acc};
+  if(SEA.anchorL)map.removeLayer(SEA.anchorL);
+  SEA.anchorL=L.layerGroup([L.circle([ME.lat,ME.lon],{radius:r,color:'#a14a00',weight:2,dashArray:'6 6',fillOpacity:.06,interactive:false}),
+    L.marker([ME.lat,ME.lon],{icon:L.divIcon({className:'',html:'<div class="anchormk">⚓</div>',iconSize:[26,26],iconAnchor:[13,13]}),interactive:false})]).addTo(map);
+  keepAwake();renderSea();toast(`Alarme armée : ${r} m autour de ta position`);
+}
+function anchorOff(){alarmOff();SEA.anchor=null;if(SEA.anchorL){map.removeLayer(SEA.anchorL);SEA.anchorL=null}keepAwake();renderSea()}
+function beep(){const a=SEA.actx;if(!a)return;try{const o=a.createOscillator(),g=a.createGain();o.type='square';o.frequency.value=880;g.gain.setValueAtTime(.0001,a.currentTime);g.gain.exponentialRampToValueAtTime(.35,a.currentTime+.02);g.gain.exponentialRampToValueAtTime(.0001,a.currentTime+.45);o.connect(g).connect(a.destination);o.start();o.stop(a.currentTime+.5)}catch(e){}}
+function alarmOn(){
+  const A=SEA.anchor;SEA.alarm=setInterval(()=>{beep();try{navigator.vibrate&&navigator.vibrate([400,200,400])}catch(e){}},1100);beep();
+  notify('Alarme de mouillage',`Tu as dérivé de ${r0(A.d)} m (limite ${A.r} m)`,'anchor');
+  const o=document.createElement('div');o.id='alarm';o.innerHTML=`<div><div style="font-size:44px">⚓</div><h2>Dérive détectée</h2><p>${r0(A.d)} m du point de mouillage (limite ${A.r} m).</p><button class="btn" id="alOk">Arrêter l'alarme</button> <button class="btn" id="alOff">Désarmer</button></div>`;
+  document.body.appendChild(o);$('#alOk').onclick=()=>{alarmOff();if(SEA.anchor)SEA.anchor.out=-6};$('#alOff').onclick=anchorOff;
+}
+function alarmOff(){clearInterval(SEA.alarm);SEA.alarm=null;const o=$('#alarm');if(o)o.remove()}
+
+/* ---------- Prévenir un proche ---------- */
+let SAFE=lsGet('etale.safe',{who:'',phone:'',desc:'',ret:null,on:false});
+function safeMsg(){
+  const t=SAFE.ret?new Date(SAFE.ret):null,late=t?new Date(SAFE.ret+36e5):null;
+  const where=S.spotId?(DB.spots.find(s=>s.id===S.spotId)||{}).name:null,pt=S.pt||(ME.lat!=null?{lat:ME.lat,lon:ME.lon}:null);
+  return `Je pars pêcher${PROFILE.type==='kayak'?' en kayak':PROFILE.type==='bateau'?' en bateau':''}${where?' vers '+where:''}${pt?' ('+posTxt(pt.lat,pt.lon)+')':''}.${SAFE.desc?' '+SAFE.desc+'.':''}`+
+    (t?` Retour prévu vers ${fT(t)}${fD(t)===fD(Date.now())?'':' le '+fD(t)}. Si tu n'as pas de nouvelles à ${fT(late)}, appelle le CROSS au 196 (ou le 112) et donne-leur ces informations.`:'');
+}
+const smsHref=(n,b)=>`sms:${encodeURIComponent(n||'')}?&body=${encodeURIComponent(b)}`;
+setInterval(()=>{if(SAFE.on&&SAFE.ret&&Date.now()>SAFE.ret&&!SAFE.warned){SAFE.warned=1;lsSet('etale.safe',SAFE);notify('Heure de retour dépassée',`Préviens ${SAFE.who||'ton contact'} que tout va bien.`,'safe')}},60e3);
+
+/* ---------- Panneau « En mer » ---------- */
+function renderSea(){
+  const el=$('#p-sea');if(!el)return;
+  const spots=DB.spots;
+  el.innerHTML=`<h2>En mer</h2>
+  <div class="seacard"><div class="row" style="justify-content:space-between"><b>Ma position</b><button class="btn sm" id="sLoc">${ME.watch!=null?'GPS actif':'Activer le GPS'}</button></div>
+   <div class="num" id="sPos" style="font-size:18px;margin-top:4px">—</div><div class="sub" id="sSog"></div>
+   <div class="sos"><a class="btn mag" href="tel:196">196 · CROSS<br><small>urgence en mer</small></a><a class="btn" href="tel:112">112<br><small>urgence</small></a><span class="btn" style="cursor:default">VHF 16<br><small>détresse / sécurité</small></span></div></div>
+
+  <h3>Aller à un spot</h3>
+  ${SEA.go?`<div class="seacard go"><div class="goarrow" id="gArr"><svg viewBox="0 0 40 40" width="64" height="64"><path d="M20 3l10 30-10-7-10 7z" fill="var(--mag)"/></svg></div>
+    <div><div class="sub">Vers <b>${esc(SEA.go.name)}</b></div><div class="num" style="font:700 30px 'Barlow Semi Condensed',sans-serif" id="gD">—</div><div class="sub" id="gC">En attente du GPS…</div></div>
+    <button class="btn sm" id="gStop">Arrêter</button></div>`:
+   `<div class="row"><select class="sel" id="gSel" style="flex:1;min-width:0">${S.pt?'<option value="_pt">Point sélectionné sur la carte</option>':''}${spots.map(s=>`<option value="${s.id}" ${s.id===S.spotId?'selected':''}>${esc(s.name)}</option>`).join('')}</select><button class="btn pri" id="gGo" ${!S.pt&&!spots.length?'disabled':''}>Y aller</button></div>
+   <p class="note" style="margin-top:6px">Cap et distance en direct, avec une flèche qui pointe vers le spot quand tu avances ou que la boussole est active.</p>`}
+
+  <h3>Trace de la sortie</h3>
+  ${SEA.trk?`<div class="seacard"><div class="row" style="justify-content:space-between"><div><span class="rec"></span> <b>Enregistrement</b><div class="sub" id="tLive">—</div></div><button class="btn mag" id="tStop">Terminer</button></div></div>`:
+   `<button class="btn pri" id="tGo">Démarrer l'enregistrement</button>`}
+  ${(DB.tracks||[]).length?`<div class="list">${DB.tracks.slice(0,20).map(t=>`<div class="it" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(t.name)}</div><div class="sub">${fT(t.start)}–${fT(t.end)} · ${fDist(t.dist)} · ${fDur((t.end-t.start)/1000)}</div></div>
+    <div class="row" style="gap:4px"><button class="btn sm" data-tv="${t.id}" aria-pressed="${SEA.shown.has(t.id)}">${SEA.shown.has(t.id)?'Masquer':'Voir'}</button><button class="btn sm" data-tg="${t.id}">GPX</button><button class="btn sm" data-td="${t.id}">✕</button></div></div>`).join('')}</div>`:''}
+  <p class="note">Garde l'écran allumé : sur téléphone, le GPS du navigateur s'arrête quand l'écran est verrouillé. L'app empêche la mise en veille tant qu'une trace, un cap ou l'alarme est actif.</p>
+
+  <h3>Alarme de mouillage</h3>
+  ${SEA.anchor?`<div class="seacard"><div class="row" style="justify-content:space-between"><div><b>Armée · ${SEA.anchor.r} m</b><div class="sub" id="aLive">—</div></div><button class="btn" id="aOff">Désarmer</button></div></div>`:
+   `<div class="row">${[20,30,50,100,200].map(r=>`<button class="chip" data-ar="${r}">${r} m</button>`).join('')}</div><p class="note" style="margin-top:6px">Mouille, puis choisis un rayon : le téléphone sonne et vibre si tu dérives au-delà. Choisis un rayon plus grand que la longueur de ton mouillage.</p>`}
+
+  <h3>Prévenir un proche</h3>
+  <form class="form" id="sfm"><label>Prénom<input name="who" value="${esc(SAFE.who)}"></label><label>Téléphone<input name="phone" type="tel" value="${esc(SAFE.phone)}"></label>
+   <label>Retour prévu<input name="ret" type="datetime-local" value="${localISO(SAFE.ret&&SAFE.ret>Date.now()?SAFE.ret:Date.now()+4*36e5)}"></label><label>Embarcation, équipage<input name="desc" value="${esc(SAFE.desc)}" placeholder="ex. kayak jaune, seul"></label>
+   <div class="full row"><button class="btn pri" id="sSend">Envoyer par SMS</button><button class="btn" type="button" id="sShare">Autre appli</button>${SAFE.on?'<button class="btn mag" type="button" id="sBack">Je suis rentré</button>':''}</div></form>
+  ${SAFE.on&&SAFE.ret?`<p class="sub">Sortie annoncée à ${esc(SAFE.who||'ton contact')} · retour prévu ${fDT(SAFE.ret)}. L'app te rappellera de le prévenir si tu dépasses l'heure.</p>`:''}
+  <p class="note">Le message part de ton téléphone : tu le relis avant de l'envoyer.</p>`;
+
+  $('#sLoc').onclick=()=>{ME.watch!=null&&ME.lat!=null?map.setView([ME.lat,ME.lon],Math.max(map.getZoom(),14)):locate()};
+  const gg=$('#gGo');if(gg)gg.onclick=()=>{const v=$('#gSel').value;if(v==='_pt')navTo({lat:S.pt.lat,lng:S.pt.lon,name:'point sélectionné'});else{const s=DB.spots.find(x=>x.id===v);if(s)navTo({lat:s.lat,lng:s.lon,name:s.name})}};
+  const gs=$('#gStop');if(gs)gs.onclick=goStop;
+  const tg=$('#tGo');if(tg)tg.onclick=()=>trkStart();const ts=$('#tStop');if(ts)ts.onclick=trkStop;
+  el.querySelectorAll('[data-tv]').forEach(b=>b.onclick=()=>trkShow(b.dataset.tv));
+  el.querySelectorAll('[data-tg]').forEach(b=>b.onclick=()=>trkGPX(b.dataset.tg));
+  el.querySelectorAll('[data-td]').forEach(b=>b.onclick=()=>trkDel(b.dataset.td,b));
+  el.querySelectorAll('[data-ar]').forEach(b=>b.onclick=()=>anchorSet(+b.dataset.ar));
+  const ao=$('#aOff');if(ao)ao.onclick=anchorOff;
+  const f=$('#sfm');const read=()=>{const fd=new FormData(f);Object.assign(SAFE,{who:fd.get('who').trim(),phone:fd.get('phone').trim(),desc:fd.get('desc').trim(),ret:new Date(fd.get('ret')).getTime()||null});lsSet('etale.safe',SAFE)};
+  f.onsubmit=e=>{e.preventDefault();read();if(!SAFE.phone)return toast('Indique le numéro de ton contact');SAFE.on=true;SAFE.warned=0;lsSet('etale.safe',SAFE);location.href=smsHref(SAFE.phone,safeMsg());setTimeout(renderSea,800)};
+  $('#sShare').onclick=async()=>{read();const t=safeMsg();try{if(navigator.share){await navigator.share({text:t});SAFE.on=true;SAFE.warned=0;lsSet('etale.safe',SAFE);renderSea()}else{await navigator.clipboard.writeText(t);SAFE.on=true;lsSet('etale.safe',SAFE);toast('Message copié');renderSea()}}catch(e){}};
+  const sb=$('#sBack');if(sb)sb.onclick=()=>{read();SAFE.on=false;lsSet('etale.safe',SAFE);if(SAFE.phone)location.href=smsHref(SAFE.phone,'Je suis bien rentré, tout va bien.');setTimeout(renderSea,500)};
+  seaLive();
+}
+/* Mise à jour en direct sans redessiner le panneau */
+function seaLive(){
+  const set=(id,v)=>{const e=$('#'+id);if(e)e.textContent=v};
+  if(ME.lat!=null){set('sPos',posTxt(ME.lat,ME.lon));set('sSog',`± ${r0(ME.acc)} m${SEA.speed!=null?' · vitesse '+r1(kn(SEA.speed))+' nd':''}${SEA.course!=null&&SEA.speed>.5?' · route '+r0(SEA.course)+'°':''}`)}
+  const g=goInfo();if(g){set('gD',fDist(g.d));set('gC',`Cap ${r0(g.b)}° (${dirName(g.b)})${g.eta?' · arrivée dans '+fDur(g.eta):''}${g.rel==null?' · avance ou active la boussole pour la flèche':''}`);
+    const a=$('#gArr');if(a)a.style.transform=`rotate(${g.rel??g.b}deg)`;}
+  if(SEA.trk){const T=SEA.trk;set('tLive',`${fDist(trkDist(T.pts))} · ${fDur((Date.now()-T.start)/1000)} · ${T.pts.length} points`)}
+  if(SEA.anchor){const A=SEA.anchor;set('aLive',`À ${r0(A.d)} m du point de mouillage · précision GPS ± ${r0(A.acc)} m${A.acc>A.r?' (trop faible pour ce rayon)':''}`)}
+  renderHud();
+}
+function renderHud(){
+  let h=$('#seahud');if(!h){h=document.createElement('button');h.id='seahud';h.className='seahud';$('.mapwrap').appendChild(h);h.onclick=()=>showTab('sea')}
+  const parts=[],g=goInfo();
+  if(SEA.go)parts.push(`<span class="hgo"><svg viewBox="0 0 40 40" width="18" height="18" style="transform:rotate(${g?(g.rel??g.b):0}deg)"><path d="M20 3l10 30-10-7-10 7z" fill="currentColor"/></svg>${g?fDist(g.d)+' · '+r0(g.b)+'°':'GPS…'}</span>`);
+  if(SEA.trk)parts.push(`<span><span class="rec"></span>${fDist(trkDist(SEA.trk.pts))}</span>`);
+  if(SEA.anchor)parts.push(`<span>⚓ ${r0(SEA.anchor.d)}/${SEA.anchor.r} m</span>`);
+  if(SAFE.on&&SAFE.ret&&Date.now()>SAFE.ret)parts.push('<span style="color:var(--warn)">Retour dépassé</span>');
+  h.innerHTML=parts.join('');h.style.display=parts.length?'flex':'none';
+}
+
+/* ---------- Profil du pêcheur : seuils de sécurité ---------- */
+const PROF_DEF={bord:{label:'Du bord',wind:45,gust:65,wave:3},kayak:{label:'Kayak',wind:20,gust:30,wave:.8},bateau:{label:'Bateau'}};
+const boatDef=len=>len<5?{wind:25,gust:40,wave:1}:len<7?{wind:30,gust:45,wave:1.5}:{wind:40,gust:55,wave:2.2};
+let PROFILE=lsGet('etale.profile',null)||{type:'bord',boat:5,...PROF_DEF.bord};
+function profDefaults(type,boat){return type==='bateau'?boatDef(+boat||5):{wind:PROF_DEF[type].wind,gust:PROF_DEF[type].gust,wave:PROF_DEF[type].wave}}
+function applyProfile(){globalThis.__etaleLim={wind:+PROFILE.wind,gust:+PROFILE.gust,wave:+PROFILE.wave,label:PROF_DEF[PROFILE.type].label};condCache.clear()}
+applyProfile();
+function limWarn(h){const L0=globalThis.__etaleLim;if(!L0||!h)return '';const w=[];
+  if((h.wind||0)>L0.wind)w.push(`vent ${r0(h.wind)} km/h (ta limite ${L0.wind})`);if((h.gust||0)>L0.gust)w.push(`rafales ${r0(h.gust)} km/h (limite ${L0.gust})`);if((h.wave||0)>L0.wave)w.push(`houle ${r1(h.wave)} m (limite ${r1(L0.wave)})`);
+  return w.length?`<div class="alert" style="grid-column:1/-1;margin:0"><b>Hors de tes limites (${esc(L0.label.toLowerCase())})</b> : ${w.join(', ')}. Les indices de pêche de ces heures sont fortement réduits.</div>`:''}
+
+/* ---------- Alertes de conditions ---------- */
+let ALERTS=lsGet('etale.alerts',[]);
+const saveAlerts=()=>lsSet('etale.alerts',ALERTS);
+async function notify(title,body,tag){
+  let done=false;
+  try{if('Notification' in window&&Notification.permission==='granted'){const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();
+    if(r){await r.showNotification(title,{body,tag,icon:'icon-192.png',badge:'icon-192.png',vibrate:[200,100,200]});done=true}else{new Notification(title,{body,tag});done=true}}}catch(e){}
+  if(!done||document.visibilityState==='visible')toast(title+' : '+body);
+}
+let alertBusy=false;
+async function checkAlerts(manual){
+  if(alertBusy||!ALERTS.length)return;alertBusy=true;
+  const seen=lsGet('etale.alerts.seen',{}),now=Date.now();
+  for(const a of ALERTS){const s=DB.spots.find(x=>x.id===a.spotId),sp0=SPECIES.find(x=>x.id===a.species);if(!s||!sp0)continue;
+    try{const D=await spotData(s),sp=P(sp0);
+      const w=windows(D.hours,sp,{hab:BOTTOM_KEY[s.bottom]},now).filter(x=>x.peak.s>=a.min&&x.start<now+a.h*36e5).sort((x,y)=>x.start-y.start)[0];
+      a.last={at:now,w:w?{start:w.start,end:w.end,s:w.peak.s}:null};
+      if(w){const k=a.id+':'+new Date(w.start).toISOString().slice(0,13);if(!seen[k]){seen[k]=now;notify(`${sp0.name} · ${s.name}`,`Indice ${w.peak.s} ${fD(w.start)} de ${fT(w.start)} à ${fT(w.end+36e5)}`,'al-'+a.id)}}
+    }catch(e){a.last={at:now,err:1}}}
+  for(const k in seen)if(now-seen[k]>10*864e5)delete seen[k];
+  lsSet('etale.alerts.seen',seen);saveAlerts();alertBusy=false;
+  const n=ALERTS.filter(a=>a.last&&a.last.w).length;const b=document.querySelector('#bnav [data-g=sea]');if(b)b.dataset.dot=n?'1':'';
+  if(NAV.tab==='prep')renderPrep();if(manual)toast(n?n+' alerte(s) avec un créneau':'Aucun créneau pour l\'instant');
+}
+setTimeout(()=>checkAlerts(),9000);setInterval(()=>checkAlerts(),30*60e3);
+
+/* ---------- Zones hors ligne ---------- */
+const OFFC='etale-offline';
+const OFF={zones:lsGet('etale.zones',[]),busy:null,rect:null};
+const saveZones=()=>lsSet('etale.zones',OFF.zones);
+const lon2x=(lon,z)=>Math.floor((lon+180)/360*2**z);
+const lat2y=(lat,z)=>{const r=lat*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z)};
+function zoneLayers(){
+  const out=[],add=l=>{if(l.getLayers)l.getLayers().forEach(add);else if(l._url||l.wmsParams)out.push(l)};
+  add(bases['Carte marine (Shom-IGN)']);if(map.hasLayer(bases['Photo aérienne (IGN)'])||BASE.user==='Photo aérienne (IGN)')add(bases['Photo aérienne (IGN)']);
+  for(const [k,l] of Object.entries(overlays))if(!/^Mes |Relief sous-marin/.test(k)&&map.hasLayer(l)&&(!l.wmsParams||l._map))add(l);
+  return [...new Set(out)];
+}
+function zoneTiles(b,z0,z1){
+  const urls=[];
+  for(const l of zoneLayers()){const o=l.options,mn=o.minNativeZoom??o.minZoom??0,mx=Math.min(o.maxNativeZoom??o.maxZoom??18,18);
+    for(let z=Math.max(z0,mn);z<=Math.min(z1,mx);z++){const x0=lon2x(b.getWest(),z),x1=lon2x(b.getEast(),z),y0=lat2y(b.getNorth(),z),y1=lat2y(b.getSouth(),z);
+      const keep=l._tileZoom;l._tileZoom=z;
+      for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++){try{urls.push(l.getTileUrl({x,y,z}))}catch(e){}}
+      l._tileZoom=keep}}
+  return [...new Set(urls)];
+}
+const ZDET=[['Normal',2],['Détaillé',3],['Très détaillé',4]];
+function zoneRange(det){const z=Math.round(map.getZoom());return [Math.max(6,z-2),Math.min(17,z+det)]}
+async function zoneDownload(det){
+  if(OFF.busy)return;if(!('caches' in window))return toast('Hors ligne non pris en charge par ce navigateur');
+  const b=map.getBounds(),[z0,z1]=zoneRange(det),urls=zoneTiles(b,z0,z1);
+  if(urls.length>9000)return toast('Zone trop grande : zoome davantage ou baisse le niveau de détail');
+  try{navigator.storage&&navigator.storage.persist&&await navigator.storage.persist()}catch(e){}
+  const z={id:uid(),name:'',b:[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()],z0,z1,n:urls.length,at:Date.now()};
+  const near=DB.spots.find(s=>b.contains([s.lat,s.lon]));z.name=near?'Zone : '+near.name:`Zone ${posTxt(b.getCenter().lat,b.getCenter().lng).split(' · ')[0]}`;
+  const c=await caches.open(OFFC);OFF.busy={n:urls.length,done:0,fail:0,stop:false};renderPrep();
+  let i=0;
+  const one=async u=>{if(await c.match(u))return;let r;try{r=await fetch(u,{mode:'cors',credentials:'omit'})}catch(e){r=await fetch(u,{mode:'no-cors',credentials:'omit'})}
+    if(r.ok||r.type==='opaque')await c.put(u,r);else throw 0};
+  const worker=async()=>{while(i<urls.length&&!OFF.busy.stop){const u=urls[i++];try{await one(u)}catch(e){OFF.busy.fail++}OFF.busy.done++;if(OFF.busy.done%20===0)zoneProg()}};
+  await Promise.all([...new Array(6)].map(worker));
+  /* prévisions de la zone et de ses spots */
+  OFFREC.on=true;const pts=[{lat:b.getCenter().lat,lon:b.getCenter().lng},...DB.spots.filter(s=>b.contains([s.lat,s.lon])).slice(0,15)];
+  for(const p of pts){try{await fetchConditions(p.lat,p.lon);await fetchDepth(p.lat,p.lon)}catch(e){}}
+  OFFREC.on=false;z.spots=pts.length-1;
+  const stopped=OFF.busy.stop;z.fail=OFF.busy.fail;OFF.busy=null;
+  await idb.set('zone:'+z.id,urls).catch(()=>{});OFF.zones.unshift(z);saveZones();
+  toast(stopped?'Téléchargement interrompu : la partie déjà chargée reste disponible':`Zone prête hors ligne (${urls.length-z.fail} tuiles)`);renderPrep();
+}
+function zoneProg(){const B=OFF.busy,e=$('#zprog');if(B&&e){e.querySelector('b').style.width=Math.round(B.done/B.n*100)+'%';$('#zptxt').textContent=`${B.done} / ${B.n} tuiles${B.fail?' · '+B.fail+' indisponibles':''}`}}
+async function zoneDel(id,btn){
+  if(!btn.dataset.c){btn.dataset.c=1;btn.textContent='Confirmer';btn.classList.add('mag');return}
+  const urls=await idb.get('zone:'+id).catch(()=>null)||[],keep=new Set();
+  for(const z of OFF.zones)if(z.id!==id)(await idb.get('zone:'+z.id).catch(()=>null)||[]).forEach(u=>keep.add(u));
+  const c=await caches.open(OFFC);for(const u of urls)if(!keep.has(u))await c.delete(u);
+  idb.del('zone:'+id).catch(()=>{});OFF.zones=OFF.zones.filter(z=>z.id!==id);saveZones();renderPrep();toast('Zone supprimée');
+}
+function zoneShow(z){if(OFF.rect)map.removeLayer(OFF.rect);const bb=[[z.b[0],z.b[1]],[z.b[2],z.b[3]]];OFF.rect=L.rectangle(bb,{color:'#c0136c',weight:2,fill:false,dashArray:'6 6',interactive:false}).addTo(map);map.fitBounds(bb);setSnap('peek');setTimeout(()=>{if(OFF.rect){map.removeLayer(OFF.rect);OFF.rect=null}},8000)}
+
+/* ---------- Panneau « Préparer » ---------- */
+async function renderPrep(){
+  const el=$('#p-prep');if(!el)return;
+  const P0=PROFILE,det=+(lsGet('etale.zdet',3)),[z0,z1]=zoneRange(det);
+  let est=0;try{est=zoneTiles(map.getBounds(),z0,z1).length}catch(e){}
+  const perm='Notification' in window?Notification.permission:'unsupported';
+  el.innerHTML=`<h2>Préparer la sortie</h2>
+  <h3>Mon profil</h3>
+  <div class="row" id="pType">${Object.entries(PROF_DEF).map(([k,v])=>`<button class="chip" data-pt="${k}" aria-pressed="${P0.type===k}">${v.label}</button>`).join('')}</div>
+  <form class="form" id="pfm" style="margin-top:10px">${P0.type==='bateau'?`<label class="full">Longueur du bateau (m)<input name="boat" type="number" step="0.5" min="2" value="${esc(P0.boat)}"></label>`:''}
+   <label>Vent moyen max (km/h)<input name="wind" type="number" step="1" value="${esc(P0.wind)}"></label><label>Rafales max (km/h)<input name="gust" type="number" step="1" value="${esc(P0.gust)}"></label>
+   <label>Houle max (m)<input name="wave" type="number" step="0.1" value="${esc(P0.wave)}"></label><label>&nbsp;<button class="btn" type="button" id="pDef">Valeurs conseillées</button></label></form>
+  <p class="note">Au-delà de ces seuils, les heures sont marquées « hors de tes limites » et leur indice est fortement réduit, partout dans l'app (fenêtres, planification, alertes). Les valeurs conseillées sont prudentes : adapte-les à ton expérience et à ton matériel.</p>
+
+  <h3>Alertes</h3>
+  ${perm==='default'?'<button class="btn pri" id="nPerm">Autoriser les notifications</button>':perm==='denied'?'<p class="alert">Notifications bloquées : autorise-les dans les réglages du navigateur pour ce site. Les alertes s\'afficheront dans l\'app.</p>':''}
+  <div class="list">${ALERTS.map(a=>{const s=DB.spots.find(x=>x.id===a.spotId),sp=SPECIES.find(x=>x.id===a.species);const w=a.last&&a.last.w;
+    return `<div class="it" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(sp?sp.name:'?')} · ${esc(s?s.name:'spot supprimé')}</div><div class="sub">Indice ≥ ${a.min} dans les ${a.h>=168?'7 jours':a.h+' h'}</div>
+     <div class="sub" style="color:${w?'var(--mag)':'var(--mute)'}">${w?`Créneau : ${fD(w.start)} ${fT(w.start)}–${fT(w.end+36e5)} · indice ${w.s}`:a.last?(a.last.err?'Vérification impossible (réseau)':'Rien pour l\'instant'):'Pas encore vérifiée'}</div></div>
+     <div class="row" style="gap:4px">${w&&s?`<button class="btn sm" data-ago="${a.id}">Voir</button>`:''}<button class="btn sm" data-adel="${a.id}">✕</button></div></div>`}).join('')}</div>
+  ${DB.spots.length?`<div class="row" style="margin-top:10px">${spSelect('aSp',S.sel)}<select class="sel" id="aSpot">${DB.spots.map(s=>`<option value="${s.id}" ${s.id===S.spotId?'selected':''}>${esc(s.name)}</option>`).join('')}</select>
+    <select class="sel" id="aMin"><option value="60">Indice ≥ 60</option><option value="70" selected>Indice ≥ 70</option><option value="80">Indice ≥ 80</option></select>
+    <select class="sel" id="aH"><option value="24">24 h</option><option value="48" selected>48 h</option><option value="168">7 jours</option></select><button class="btn pri" id="aAdd">Ajouter</button>${ALERTS.length?'<button class="btn" id="aChk">Vérifier</button>':''}</div>`:'<p class="sub">Enregistre un spot pour créer une alerte.</p>'}
+  <p class="note">Les alertes sont vérifiées à l'ouverture de l'app puis toutes les 30 minutes tant qu'elle reste ouverte. Pour être prévenu app fermée, il faudra un serveur d'envoi (prévu pour la version en ligne).</p>
+
+  <h3>Hors ligne</h3>
+  ${OFF.busy?`<div class="seacard"><b>Téléchargement…</b><div class="meter" id="zprog" style="margin:8px 0"><b style="width:0%"></b></div><div class="sub" id="zptxt"></div><button class="btn sm" id="zStop" style="margin-top:8px">Interrompre</button></div>`:
+   `<p class="sub" style="margin-top:0">Télécharge la zone affichée sur la carte (cartes actives, prévisions de 7 jours du centre et de tes spots) avant de partir : au large, le réseau manque souvent.</p>
+   <div class="row"><select class="sel" id="zDet">${ZDET.map(([l,v])=>`<option value="${v}" ${v===det?'selected':''}>${l}</option>`).join('')}</select><button class="btn pri" id="zGo" ${est>9000?'disabled':''}>Télécharger la zone</button></div>
+   <div class="sub" style="margin-top:6px">${est} tuiles, environ ${r0(est*.025)} Mo${est>9000?' · <span style="color:var(--warn)">trop grand, zoome sur ta zone</span>':''} · zooms ${z0} à ${z1}</div>`}
+  <div class="list">${OFF.zones.map(z=>`<div class="it" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${esc(z.name)}</div><div class="sub">${fD(z.at)} · ${z.n-(z.fail||0)} tuiles · prévisions du ${fD(z.at)} (${(z.spots||0)} spot${z.spots>1?'s':''})</div></div>
+    <div class="row" style="gap:4px"><button class="btn sm" data-zv="${z.id}">Voir</button><button class="btn sm" data-zd="${z.id}">✕</button></div></div>`).join('')}</div>
+  <p class="sub" id="zUse"></p>
+  <p class="note">Les prévisions enregistrées restent celles du jour du téléchargement : refais-le la veille de la sortie. Le relief détaillé n'est pas téléchargé (trop volumineux).</p>`;
+
+  el.querySelectorAll('[data-pt]').forEach(b=>b.onclick=()=>{PROFILE={...PROFILE,type:b.dataset.pt,...profDefaults(b.dataset.pt,PROFILE.boat)};lsSet('etale.profile',PROFILE);applyProfile();renderPrep();refreshScores()});
+  const pf=$('#pfm');pf.onchange=()=>{const fd=new FormData(pf);const boat=fd.get('boat');const nb=boat!=null&&+boat!==+PROFILE.boat;
+    PROFILE={...PROFILE,boat:boat??PROFILE.boat,...(nb?boatDef(+boat):{wind:+fd.get('wind'),gust:+fd.get('gust'),wave:+fd.get('wave')})};lsSet('etale.profile',PROFILE);applyProfile();if(nb)renderPrep();refreshScores()};
+  $('#pDef').onclick=()=>{PROFILE={...PROFILE,...profDefaults(PROFILE.type,PROFILE.boat)};lsSet('etale.profile',PROFILE);applyProfile();renderPrep();refreshScores()};
+  const np=$('#nPerm');if(np)np.onclick=async()=>{try{await Notification.requestPermission()}catch(e){}renderPrep()};
+  const aa=$('#aAdd');if(aa)aa.onclick=()=>{ALERTS.push({id:uid(),species:$('#aSp').value,spotId:$('#aSpot').value,min:+$('#aMin').value,h:+$('#aH').value});saveAlerts();renderPrep();checkAlerts(true)};
+  const ac=$('#aChk');if(ac)ac.onclick=()=>{condCache.clear();checkAlerts(true)};
+  el.querySelectorAll('[data-adel]').forEach(b=>b.onclick=()=>{ALERTS=ALERTS.filter(a=>a.id!==b.dataset.adel);saveAlerts();renderPrep()});
+  el.querySelectorAll('[data-ago]').forEach(b=>b.onclick=()=>{const a=ALERTS.find(x=>x.id===b.dataset.ago),s=DB.spots.find(x=>x.id===a.spotId);S.sel=a.species;S.t=a.last.w.start;map.setView([s.lat,s.lon],13);selectPoint(s.lat,s.lon,s.id);renderTimebar();showTab('cond')});
+  const zg=$('#zGo');if(zg)zg.onclick=()=>zoneDownload(+$('#zDet').value);
+  const zd=$('#zDet');if(zd)zd.onchange=()=>{lsSet('etale.zdet',+zd.value);renderPrep()};
+  const zs=$('#zStop');if(zs)zs.onclick=()=>{OFF.busy.stop=true};
+  el.querySelectorAll('[data-zv]').forEach(b=>b.onclick=()=>zoneShow(OFF.zones.find(z=>z.id===b.dataset.zv)));
+  el.querySelectorAll('[data-zd]').forEach(b=>b.onclick=()=>zoneDel(b.dataset.zd,b));
+  zoneProg();
+  try{if(navigator.storage&&navigator.storage.estimate){const e=await navigator.storage.estimate();const u=$('#zUse');if(u)u.textContent=`Espace utilisé par l'app : ${r0(e.usage/1048576)} Mo sur ${r0(e.quota/1048576)} Mo disponibles.`}}catch(e){}
+}
+function refreshScores(){condCache.clear();if(S.data){renderCond();renderWin()}}
+map.on('moveend',()=>{if(NAV.tab==='prep'&&!OFF.busy){clearTimeout(renderPrep.t);renderPrep.t=setTimeout(renderPrep,400)}});
+
+/* ---------- Aires marines protégées (OFB) ---------- */
+const AMPC=new Map();
+async function ampAt(lat,lon){
+  const k=lat.toFixed(3)+','+lon.toFixed(3);if(AMPC.has(k))return AMPC.get(k);
+  const R=6378137,x=R*lon*Math.PI/180,y=R*Math.log(Math.tan(Math.PI/4+lat*Math.PI/360));
+  const j=await getJSON(`https://wxs.ofb.fr/geoserver/gestion/ows?service=WFS&version=1.1.0&request=GetFeature&typeName=gestion:ges_omon_amp_ofb_pol_3857_vue&maxFeatures=15&outputFormat=application/json&propertyName=mpa_name,des_desigfr,mpa_url&cql_filter=INTERSECTS(geom,POINT(${x.toFixed(1)}%20${y.toFixed(1)}))`);
+  const seen=new Set(),out=[];for(const f of j.features||[]){const p=f.properties||{},key=p.mpa_name+'|'+p.des_desigfr;if(seen.has(key))continue;seen.add(key);out.push({name:p.mpa_name,type:p.des_desigfr,url:p.mpa_url})}
+  AMPC.set(k,out);return out;
+}
+const AMP_STRONG=/réserve|reserve|cœur|coeur|protection forte|biotope|cantonnement|interdi/i;
+function ampHTML(){
+  const a=S.amp;if(a===undefined)return '';
+  if(a===null)return '<p class="sub">Vérification des aires protégées indisponible (réseau). Active la couche « Aires marines protégées » pour les voir.</p>';
+  if(!a.length)return '<p class="sub">Hors aire marine protégée connue. Pense quand même aux limites de pêche et aux arrêtés locaux.</p>';
+  const strong=a.filter(x=>AMP_STRONG.test(x.type));
+  return `<div class="${strong.length?'alert':'why'}" style="margin-top:0">${strong.length?'<b>Zone à réglementation renforcée possible</b> : vérifie avant de pêcher (pêche parfois interdite ou limitée).':'Ce point est dans une aire marine protégée. La pêche de loisir y est en général autorisée, mais des règles locales peuvent s\'appliquer.'}
+   <ul style="margin:6px 0 0">${a.map(x=>`<li>${esc(x.type||'Aire protégée')} : <b>${esc(x.name||'')}</b>${x.url?` · <a href="${esc(x.url)}" target="_blank" rel="noopener">site</a>`:''}</li>`).join('')}</ul></div>`;
+}
+
+/* ---------- Carnet : mesure sur photo ---------- */
+const REFS=[['Carte bancaire (longueur)',8.56],['Billet de 10 € (longueur)',12.7],['Canette 33 cl (hauteur)',11.5],['Autre (je saisis la longueur)',0]];
+function measurePhoto(src,onDone){
+  const o=document.createElement('div');o.id='measure';
+  o.innerHTML=`<div class="mbox"><div class="row" style="justify-content:space-between"><b id="mStep">1. Touche les deux extrémités de la référence</b><button class="btn sm" id="mX">Fermer</button></div>
+   <div class="row" style="margin:8px 0"><select class="sel" id="mRef">${REFS.map(([l,v],i)=>`<option value="${i}">${l}</option>`).join('')}</select><input id="mLen" type="number" step="0.1" placeholder="cm" style="width:80px;display:none" class="sel"></div>
+   <canvas id="mCv"></canvas><div class="row" style="justify-content:space-between;margin-top:8px"><span class="num" id="mRes" style="font:700 22px 'Barlow Semi Condensed',sans-serif"></span><div class="row"><button class="btn" id="mRe">Recommencer</button><button class="btn pri" id="mOk" disabled>Utiliser</button></div></div>
+   <p class="note">Pose la référence à plat contre le poisson et photographie bien d'aplomb : la mesure n'est fiable que si la référence et le poisson sont dans le même plan.</p></div>`;
+  document.body.appendChild(o);
+  const img=new Image(),cv=$('#mCv'),ctx=cv.getContext('2d'),pts=[];let k=1,res=null;
+  const refLen=()=>{const i=+$('#mRef').value;return REFS[i][1]||+$('#mLen').value||0};
+  const draw=()=>{ctx.drawImage(img,0,0,cv.width,cv.height);pts.forEach((p,i)=>{ctx.fillStyle=i<2?'#ffb000':'#ff2d8a';ctx.strokeStyle='#fff';ctx.lineWidth=2;ctx.beginPath();ctx.arc(p.x,p.y,7,0,7);ctx.fill();ctx.stroke()});
+    [[0,1,'#ffb000'],[2,3,'#ff2d8a']].forEach(([a,b,c])=>{if(pts[b]){ctx.strokeStyle=c;ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(pts[a].x,pts[a].y);ctx.lineTo(pts[b].x,pts[b].y);ctx.stroke()}})};
+  const upd=()=>{const L0=refLen();$('#mStep').textContent=pts.length<2?'1. Touche les deux extrémités de la référence':pts.length<4?'2. Touche le bout du museau puis le bout de la queue':'Mesure terminée (fais glisser un point pour l\'ajuster)';
+    res=null;if(pts.length===4&&L0){const d=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);res=Math.round(L0*d(pts[2],pts[3])/d(pts[0],pts[1])*2)/2}
+    $('#mRes').textContent=res?`≈ ${r1(res)} cm`:pts.length===4?'Indique la longueur de la référence':'';$('#mOk').disabled=!res;draw()};
+  img.onload=()=>{const W=Math.min(innerWidth-40,900),H=Math.min(innerHeight*.6,700);k=Math.min(W/img.width,H/img.height);cv.width=Math.round(img.width*k);cv.height=Math.round(img.height*k);upd()};
+  img.src=src;
+  let drag=-1;const at=e=>{const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*cv.width/r.width,y:(e.clientY-r.top)*cv.height/r.height}};
+  cv.onpointerdown=e=>{const q=at(e);drag=pts.findIndex(p=>Math.hypot(p.x-q.x,p.y-q.y)<22);if(drag<0&&pts.length<4){pts.push(q);drag=pts.length-1}if(drag>=0)cv.setPointerCapture(e.pointerId);upd()};
+  cv.onpointermove=e=>{if(drag<0)return;pts[drag]=at(e);upd()};cv.onpointerup=cv.onpointercancel=()=>{drag=-1};
+  $('#mRef').onchange=()=>{$('#mLen').style.display=REFS[+$('#mRef').value][1]?'none':'';upd()};$('#mLen').oninput=upd;
+  $('#mRe').onclick=()=>{pts.length=0;upd()};$('#mX').onclick=()=>o.remove();$('#mOk').onclick=()=>{onDone(res);o.remove()};
+}
+
+/* ---------- Carnet : image de partage sans le spot ---------- */
+const cardCond=k=>[k.tide&&({montant:'Marée montante',descendant:'Marée descendante',haute:'Étale de haute mer',basse:'Étale de basse mer'})[k.tide],k.light&&({aube:'aube',jour:'jour',crepuscule:'crépuscule',nuit:'nuit'})[k.light],k.wind!=null&&'vent '+r0(k.wind)+' km/h '+dirName(k.wdir),k.wave!=null&&'houle '+r1(k.wave)+' m',k.sst!=null&&'eau '+r1(k.sst)+' °C'].filter(Boolean).join(' · ');
+async function catchCard(c,showZone){
+  const W=1080,H=1350,cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');
+  try{await Promise.all(['700 80px "Barlow Semi Condensed"','500 36px Barlow','600 30px Barlow'].map(f=>document.fonts.load(f)))}catch(e){}
+  const photo=await idb.get(c.id).catch(()=>null);
+  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#0a5d78');g.addColorStop(1,'#06303f');x.fillStyle=g;x.fillRect(0,0,W,H);
+  const PH=950;
+  if(photo){const im=await new Promise(r=>{const i=new Image();i.onload=()=>r(i);i.onerror=()=>r(null);i.src=photo});
+    if(im){const k=Math.max(W/im.width,PH/im.height),w=im.width*k,h=im.height*k;x.save();x.beginPath();x.rect(0,0,W,PH);x.clip();x.drawImage(im,(W-w)/2,(PH-h)/2,w,h);x.restore();
+      const sh=x.createLinearGradient(0,PH-220,0,PH);sh.addColorStop(0,'#06303f00');sh.addColorStop(1,'#06303f');x.fillStyle=sh;x.fillRect(0,PH-220,W,220)}}
+  const name=spName(c.species)==='autre'?(c.other||'Prise'):spName(c.species);
+  x.fillStyle='#fff';x.font='700 96px "Barlow Semi Condensed",sans-serif';x.fillText(name,60,PH+40);
+  x.font='700 64px "Barlow Semi Condensed",sans-serif';x.fillStyle='#ff5aa8';x.fillText([c.size&&r1(+c.size)+' cm',c.weight&&(c.weight>=1000?r1(c.weight/1000)+' kg':r0(+c.weight)+' g')].filter(Boolean).join(' · ')||' ',60,PH+125);
+  x.fillStyle='#d8ecf1';x.font='500 36px Barlow,sans-serif';
+  const lines=[fDT(c.time)+(c.released?' · relâché':''),[c.tech,c.lure].filter(Boolean).join(' · '),c.cond?cardCond(c.cond):'',showZone&&c.lat!=null?`Secteur ≈ ${r1(Math.abs(c.lat))}° ${c.lat>=0?'N':'S'}, ${r1(Math.abs(c.lon))}° ${c.lon>=0?'E':'O'} (à 10 km près)`:''].filter(Boolean);
+  lines.forEach((l,i)=>x.fillText(l.length>52?l.slice(0,51)+'…':l,60,PH+195+i*50));
+  x.fillStyle='#ffffffaa';x.font='600 30px Barlow,sans-serif';x.textAlign='right';x.fillText('Étale',W-50,H-40);
+  return new Promise(r=>cv.toBlob(r,'image/jpeg',.9));
+}
+async function shareCatch(c){
+  let zone=false,url=null;
+  const render=async()=>{const b=await catchCard(c,zone);if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(b);const im=$('#shImg');if(im)im.src=url;return b};
+  openModal(`<div class="row" style="justify-content:space-between"><h2>Partager la prise</h2><button class="btn sm" data-x>Fermer</button></div>
+   <img id="shImg" alt="Aperçu" style="width:100%;border-radius:10px;margin:8px 0;background:var(--soft);min-height:200px">
+   <label style="display:flex;gap:10px;align-items:center"><input type="checkbox" id="shZ" style="width:20px;height:20px;flex:none"><span>Afficher le secteur approximatif (à 10 km près)</span></label>
+   <p class="note">Le spot n'apparaît pas : la position exacte et les métadonnées de la photo sont retirées.</p>
+   <div class="row" style="justify-content:flex-end"><button class="btn pri" id="shGo">Partager</button></div>`);
+  await render();
+  $('#shZ').onchange=e=>{zone=e.target.checked;render()};
+  $('#shGo').onclick=async()=>{const b=await render(),f=new File([b],'prise-etale.jpg',{type:'image/jpeg'});
+    try{if(navigator.canShare&&navigator.canShare({files:[f]}))await navigator.share({files:[f],title:'Ma prise'});else dl(b,'prise-etale.jpg')}catch(e){}};
+}
+
+/* ---------- Carnet : relevés du sondeur (GPX, CSV) ---------- */
+function parseSonar(text,name){
+  const pts=[];
+  if(/<gpx[\s>]/i.test(text)){const d=new DOMParser().parseFromString(text,'application/xml');
+    d.querySelectorAll('trkpt,wpt,rtept').forEach(p=>{const la=+p.getAttribute('lat'),lo=+p.getAttribute('lon');if(!isFinite(la)||!isFinite(lo))return;
+      let dep=null;for(const e of p.getElementsByTagName('*')){if(/depth/i.test(e.localName)){dep=Math.abs(parseFloat(e.textContent));break}}
+      if(dep==null){const e=p.getElementsByTagName('ele')[0];if(e&&parseFloat(e.textContent)<0)dep=-parseFloat(e.textContent)}
+      pts.push([la,lo,isFinite(dep)?dep:null])})}
+  else{const rows=text.split(/\r?\n/).filter(l=>l.trim());if(rows.length<2)return pts;
+    const sep=[';','\t',','].find(s=>rows[0].split(s).length>2)||',';const H=rows[0].split(sep).map(h=>norm(h.replace(/"/g,'')));
+    const ix=re=>H.findIndex(h=>re.test(h));const iLa=ix(/^lat/),iLo=ix(/^(lon|lng|long)/),iD=ix(/depth|prof|sonde|fond/);
+    if(iLa<0||iLo<0)return pts;const num=v=>parseFloat(String(v).replace(/"/g,'').replace(',','.'));
+    rows.slice(1).forEach(r=>{const c=r.split(sep),la=num(c[iLa]),lo=num(c[iLo]),d=iD>=0?Math.abs(num(c[iD])):null;if(isFinite(la)&&isFinite(lo))pts.push([la,lo,isFinite(d)?d:null])})}
+  if(pts.length>20000){const k=Math.ceil(pts.length/20000);return pts.filter((_,i)=>i%k===0)}
+  return pts;
+}
+const sonarCol=(d,mx)=>{if(d==null)return '#c0136c';const t=Math.min(1,d/Math.max(5,mx));return `hsl(${190+t*30} ${70-t*20}% ${78-t*55}%)`};
+const sonarRenderer=L.canvas({padding:.3});
+async function sonarShow(id,on){
+  const meta=(DB.sonar||[]).find(s=>s.id===id);if(!meta)return;const cur=SEA.shown.get('s:'+id);
+  if(cur){overlaysSea.sonar.removeLayer(cur);SEA.shown.delete('s:'+id)}
+  if(on===false||(on===undefined&&cur)){renderLog();return}
+  const pts=await idb.get('son:'+id).catch(()=>null);if(!pts)return;
+  const g=L.layerGroup(pts.map(p=>L.circleMarker([p[0],p[1]],{renderer:sonarRenderer,radius:3.5,stroke:false,fillColor:sonarCol(p[2],meta.max),fillOpacity:.9}).bindTooltip(p[2]!=null?r1(p[2])+' m':esc(meta.name))));
+  overlaysSea.sonar.addLayer(g);SEA.shown.set('s:'+id,g);
+  const b=L.latLngBounds(pts.map(p=>[p[0],p[1]]));if(b.isValid())map.fitBounds(b,{padding:[30,30],maxZoom:16});renderLog();
+}
+async function sonarImport(e){
+  const f=e.target.files[0];if(!f)return;
+  try{const pts=parseSonar(await f.text(),f.name);if(!pts.length)throw 0;
+    const ds=pts.map(p=>p[2]).filter(v=>v!=null);const meta={id:uid(),name:f.name.replace(/\.[^.]+$/,''),n:pts.length,min:ds.length?Math.min(...ds):null,max:ds.length?Math.max(...ds):null,at:Date.now()};
+    await idb.set('son:'+meta.id,pts);DB.sonar=DB.sonar||[];DB.sonar.unshift(meta);save();toast(`${pts.length} points importés${ds.length?'':' (sans profondeur)'}`);sonarShow(meta.id,true)}
+  catch(err){toast('Fichier non reconnu : exporte en GPX ou CSV (colonnes latitude, longitude, profondeur)')}
+  e.target.value='';
+}
+function sonarDel(id,btn){if(!btn.dataset.c){btn.dataset.c=1;btn.textContent='Confirmer';btn.classList.add('mag');return}
+  sonarShow(id,false);DB.sonar=DB.sonar.filter(s=>s.id!==id);save();idb.del('son:'+id).catch(()=>{});renderLog()}
+
+/* ---------- Partage de spots (lien ou fichier) ---------- */
+const b64u=s=>btoa(unescape(encodeURIComponent(s))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+const ub64u=s=>decodeURIComponent(escape(atob(s.replace(/-/g,'+').replace(/_/g,'/'))));
+function spotsLink(list){return location.origin+location.pathname+'#spots='+b64u(JSON.stringify(list.map(s=>({n:s.name,la:+s.lat.toFixed(5),lo:+s.lon.toFixed(5),a:s.access,b:s.bottom,d:s.depth,no:s.notes}))))}
+async function shareSpots(list){
+  const url=spotsLink(list),title=list.length===1?'Spot « '+list[0].name+' »':list.length+' spots de pêche';
+  if(url.length>7000){dl(new Blob([JSON.stringify({app:'etale',v:1,spots:list,catches:[]})],{type:'application/json'}),'etale-spots.json');return toast('Trop de spots pour un lien : fichier téléchargé, à importer dans le carnet')}
+  try{if(navigator.share)await navigator.share({title,text:title+' (Étale)',url});else{await navigator.clipboard.writeText(url);toast('Lien copié')}}catch(e){}
+}
+function readSharedSpots(){
+  const m=location.hash.match(/spots=([\w-]+)/);if(!m)return;
+  let list;try{list=JSON.parse(ub64u(m[1]))}catch(e){return}
+  history.replaceState(null,'',location.pathname+location.search);if(!Array.isArray(list)||!list.length)return;
+  openModal(`<h2>${list.length>1?list.length+' spots partagés':'Spot partagé'}</h2><div class="list">${list.map(s=>`<div class="it" style="grid-template-columns:minmax(0,1fr)"><div><div class="t">${esc(s.n)}</div><div class="sub">${esc(s.a||'')}${s.d?' · '+esc(s.d)+' m':''} · ${posTxt(s.la,s.lo)}</div>${s.no?`<div class="sub">${esc(s.no)}</div>`:''}</div></div>`).join('')}</div>
+   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>Ignorer</button><button class="btn pri" id="shAdd">Ajouter à mes spots</button></div>`);
+  $('#shAdd').onclick=()=>{list.forEach(s=>{if(!DB.spots.some(x=>Math.abs(x.lat-s.la)<1e-5&&Math.abs(x.lon-s.lo)<1e-5))DB.spots.push({id:uid(),name:String(s.n||'Spot partagé').slice(0,80),lat:+s.la,lon:+s.lo,access:s.a||'Bord',bottom:s.b||'Mixte',depth:s.d||'',notes:String(s.no||'').slice(0,500)})});
+    save();drawMarkers();closeModal();const s=list[0];map.setView([s.la,s.lo],13);toast('Spot(s) ajouté(s)')};
+}
 
 /* ---------- Bandeau de cartes ---------- */
 const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],
@@ -1486,7 +2000,7 @@ function tileURL(layer,x,y,z){
     return l._url+L.Util.getParamString({...l.wmsParams,width:256,height:256,srs:'EPSG:3857',bbox:[x0,y0,x1,y1].join(',')})}
   if(!l._url)return null;return L.Util.template(l._url,{...l.options,x,y,z,s:'a',r:''});
 }
-const LAYER_INFO={'Carte marine (Shom-IGN)':'Carte marine','Photo aérienne (IGN)':'Photo aérienne','Nature des fonds (Shom)':'Nature des fonds','Relief sous-marin détaillé (Shom, Litto3D)':'Relief sous-marin','Profondeurs (EMODnet)':'Profondeurs','Épaves et obstructions (Shom)':'Épaves','Limites de pêche (Shom)':'Limites de pêche','Balisage (OpenSeaMap)':'Balisage'};
+const LAYER_INFO={'Carte marine (Shom-IGN)':'Carte marine','Photo aérienne (IGN)':'Photo aérienne','Nature des fonds (Shom)':'Nature des fonds','Relief sous-marin détaillé (Shom, Litto3D)':'Relief sous-marin','Profondeurs (EMODnet)':'Profondeurs','Épaves et obstructions (Shom)':'Épaves','Limites de pêche (Shom)':'Limites de pêche','Aires marines protégées (OFB)':'Aires protégées','Balisage (OpenSeaMap)':'Balisage'};
 function showLayers(){
   const c=map.getCenter(),z=Math.max(9,Math.min(14,map.getZoom())),[x,y]=(()=>{const n=2**z,r=c.lat*Math.PI/180;return [Math.floor((c.lng+180)/360*n),Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)]})();
   const baseImg=tileURL(bases['Carte marine (Shom-IGN)'],x,y,z);
@@ -1508,6 +2022,7 @@ function shomLegend(id){
 }
 const sw=(c,t,shape)=>`<div style="display:flex;gap:8px;align-items:center;margin:3px 0"><span style="flex:none;width:22px;height:${shape==='line'?'4px':'16px'};border-radius:${shape==='dot'?'50%':'3px'};background:${c};border:1px solid #0002"></span><span>${t}</span></div>`;
 const LEGENDS={
+ 'Aires marines protégées (OFB)':{title:'Aires marines protégées (OFB)',img:'https://wxs.ofb.fr/geoserver/gestion/wms?service=WMS&version=1.1.1&request=GetLegendGraphic&format=image/png&layer=gestion:ges_omon_amp_ofb_pol_3857_vue',html:`<p>Toutes les aires marines protégées françaises : parcs naturels marins, Natura 2000 en mer, réserves naturelles, parcs nationaux, arrêtés de biotope, zones de protection forte. Les zones se superposent souvent.</p><p>Dans la plupart (Natura 2000, parcs naturels marins), la pêche de loisir est autorisée avec la réglementation générale. Les réserves, cœurs de parc national et zones de protection forte peuvent l'interdire ou la limiter. Touche un point de la carte : l'onglet Spot indique les aires concernées.</p>`},
  'Carte marine (Shom-IGN)':{title:'Carte marine (SCAN Littoral Shom-IGN)',html:`
   <p>C'est la carte du Shom (la mer) assemblée avec la carte IGN au 1:25 000 (la terre).</p>
   ${sw('#ffffff','Blanc : eaux profondes (au-delà des isobathes tracées)')}${sw('#cfe6f5','Bleu clair : petits fonds, en général moins de 5 à 10 m')}${sw('#9fc3a0','Vert : estran, découvre à marée basse')}${sw('#f3e0a8','Jaune-beige : la terre')}
@@ -1683,6 +2198,8 @@ addEventListener('offline',()=>toast('Hors ligne : dernières données enregistr
 if(SANDBOX){const b=document.createElement('div');b.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:4000;background:#c0136c;color:#fff;padding:12px 16px;border-radius:10px;font-weight:500;box-shadow:0 8px 24px #0005';
   b.innerHTML='Cet aperçu bloque les connexions (météo, recherche, profondeurs). Télécharge le fichier <b>etale.html</b> puis ouvre-le en double-cliquant dessus : il s\'ouvrira dans ton navigateur (Chrome, Edge, Firefox ou Safari).';document.body.appendChild(b)}
 drawMarkers();renderCond();renderWin();renderLog();
+{const cur=lsGet('etale.trk.cur',null);if(cur&&cur.pts){trkStart(cur);toast('Enregistrement de la trace repris')}}
+readSharedSpots();addEventListener('hashchange',readSharedSpots);renderHud();
 try{const l=JSON.parse(localStorage.getItem('etale.last'));if(l){map.setView([l.lat,l.lon],10);selectPoint(l.lat,l.lon)}}catch(e){}
 }
 </script>

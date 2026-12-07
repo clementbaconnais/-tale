@@ -2,7 +2,8 @@
    - coque de l'app (page, Leaflet, icônes) : servie depuis le cache, mise à jour en arrière-plan
    - données (météo, marée, profondeurs, Shom) : réseau d'abord, cache si pas de réseau
    - tuiles de carte consultées : cache d'abord, limité en nombre */
-const V = 'etale-v6';
+const V = 'etale-v7';
+const OFFLINE = 'etale-offline'; // zones téléchargées par l'utilisateur : jamais purgé automatiquement
 const SHELL = V + '-shell', DATA = V + '-data', TILES = V + '-tiles';
 const SHELL_URLS = [
   './', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
@@ -16,7 +17,7 @@ self.addEventListener('install', e => {
   e.waitUntil(caches.open(SHELL).then(c => c.addAll(SHELL_URLS)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => !k.startsWith(V)).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => !k.startsWith(V) && k !== OFFLINE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
 async function trim(name, max) {
@@ -24,7 +25,7 @@ async function trim(name, max) {
   for (let i = 0; i < keys.length - max; i++) await c.delete(keys[i]);
 }
 const isTile = u => /\/tile\/|wmts|basemaps\.cartocdn|tiles\.openseamap|GetMap|gibs\./i.test(u) && !/GetCapabilities|GetFeature/i.test(u);
-const isData = u => /open-meteo\.com|rest\.emodnet|services\.data\.shom\.fr.*(GetFeature|wfs)|photon\.komoot|data\.geopf\.fr\/geocodage/i.test(u);
+const isData = u => /open-meteo\.com|rest\.emodnet|services\.data\.shom\.fr.*(GetFeature|wfs)|wxs\.ofb\.fr.*GetFeature|photon\.komoot|data\.geopf\.fr\/geocodage/i.test(u);
 
 self.addEventListener('fetch', e => {
   const req = e.request;
@@ -42,7 +43,7 @@ self.addEventListener('fetch', e => {
   // tuiles : cache d'abord
   if (isTile(u)) {
     e.respondWith(caches.open(TILES).then(async c => {
-      const hit = await c.match(req);
+      const hit = await caches.match(req);
       if (hit) return hit;
       try { const r = await fetch(req); if (r.ok || r.type === 'opaque') { c.put(req, r.clone()); if (Math.random() < .05) trim(TILES, MAX_TILES); } return r; }
       catch (err) { return new Response('', { status: 504 }); }
@@ -53,7 +54,7 @@ self.addEventListener('fetch', e => {
   if (isData(u)) {
     e.respondWith(caches.open(DATA).then(async c => {
       try { const r = await fetch(req); if (r.ok) { c.put(req, r.clone()); if (Math.random() < .05) trim(DATA, MAX_DATA); } return r; }
-      catch (err) { const hit = await c.match(req); if (hit) return hit; throw err; }
+      catch (err) { const hit = await caches.match(req); if (hit) return hit; throw err; }
     }));
   }
 });

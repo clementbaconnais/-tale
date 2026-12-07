@@ -2,12 +2,13 @@
    - coque de l'app (page, Leaflet, icônes) : servie depuis le cache, mise à jour en arrière-plan
    - données (météo, marée, profondeurs, Shom) : réseau d'abord, cache si pas de réseau
    - tuiles de carte consultées : cache d'abord, limité en nombre */
-const V = 'etale-v5';
+const V = 'etale-v6';
 const SHELL = V + '-shell', DATA = V + '-data', TILES = V + '-tiles';
 const SHELL_URLS = [
   './', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css',
-  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'
+  'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
+  'https://cdn.jsdelivr.net/npm/leaflet-rotate@0.6.2/dist/leaflet-rotate.js'
 ];
 const MAX_TILES = 1500, MAX_DATA = 300;
 
@@ -30,7 +31,7 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const u = req.url;
   // coque : cache puis mise à jour
-  if (u.startsWith(self.location.origin) || /cdnjs\.cloudflare\.com|fonts\.(googleapis|gstatic)\.com/.test(u)) {
+  if (u.startsWith(self.location.origin) || /cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/.test(u)) {
     e.respondWith(caches.open(SHELL).then(async c => {
       const hit = await c.match(req, { ignoreSearch: req.mode === 'navigate' });
       const net = fetch(req).then(r => { if (r.ok) c.put(req, r.clone()); return r; }).catch(() => hit);

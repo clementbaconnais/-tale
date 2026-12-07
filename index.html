@@ -56,6 +56,11 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 5
 .windbox{position:absolute;left:56px;right:56px;top:10px;z-index:800;display:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;box-shadow:0 2px 8px #0003;font-size:13px;max-width:420px;margin:0 auto}
 .windbox.on{display:block}.windbox input{width:100%;accent-color:var(--mag);height:24px}
 .windcv{position:absolute;left:0;top:0;pointer-events:none;z-index:450}
+.compass{position:absolute;right:10px;top:calc(env(safe-area-inset-top) + 64px);z-index:800;width:46px;height:46px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--ink);box-shadow:0 4px 16px #0002;display:grid;place-items:center;cursor:pointer;padding:0}
+.compass.on{border:2px solid var(--mag);box-shadow:0 0 0 4px #c0136c33,0 4px 16px #0002}
+.compass .cmode{position:absolute;bottom:-18px;left:50%;transform:translateX(-50%);font:700 10px Barlow,sans-serif;color:var(--mag);white-space:nowrap;background:var(--panel);border-radius:6px;padding:0 4px}
+.compass .cmode:empty{display:none}
+.mapbar{right:64px!important}
 .locbtn{position:absolute;right:10px;bottom:30px;z-index:800;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--sea);box-shadow:0 2px 8px #0004;cursor:pointer;display:grid;place-items:center}
 .locbtn.on{background:var(--sea);color:#fff}
 .locbtn[hidden]{display:none}
@@ -268,6 +273,7 @@ html.night .toast{background:#1a0406;color:#f2b8b8}
 </header>
 <main>
   <div class="mapwrap"><div id="map" aria-label="Carte marine"></div><div class="mapbar" id="mapbar"></div><div class="windbox" id="windbox"></div>
+   <button class="compass" id="compass" title="Boussole : nord en haut / suivre l'orientation du téléphone" aria-label="Boussole"><svg viewBox="0 0 40 40" width="30" height="30"><g id="needle" style="transition:transform .25s linear;transform-origin:20px 20px"><path d="M20 4l6 16H14z" fill="#d0021b"/><path d="M20 36l-6-16h12z" fill="currentColor" opacity=".55"/><circle cx="20" cy="20" r="2.4" fill="var(--panel)"/></g><text x="20" y="3.5" font-size="6" text-anchor="middle" fill="currentColor" font-weight="700" id="nlab"></text></svg><span class="cmode" id="cmode"></span></button>
    <button class="locbtn" id="locbtn" title="Me localiser" aria-label="Me localiser" hidden></button></div>
   <aside id="sheet">
     <button class="fab" id="fab" aria-label="Ajouter une prise"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Prise</span></button>
@@ -294,6 +300,7 @@ html.night .toast{background:#1a0406;color:#f2b8b8}
 <div class="toast" id="toast"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet-rotate@0.6.2/dist/leaflet-rotate.js"></script>
 <script>
 //CORE-START
 const Core = (() => {
@@ -618,7 +625,8 @@ const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=index
  return{get:k=>tx('readonly',s=>s.get(k)),set:(k,v)=>tx('readwrite',s=>s.put(v,k)),del:k=>tx('readwrite',s=>s.delete(k)),all:()=>tx('readonly',s=>s.getAllKeys())}})();
 
 /* ---------- Carte ---------- */
-const map=L.map('map',{zoomControl:true,worldCopyJump:true}).setView([49.6,-1.6],7);
+const map=L.map('map',{zoomControl:true,worldCopyJump:true,rotate:true,rotateControl:false,touchRotate:false,shiftKeyRotate:false,bearing:0}).setView([49.6,-1.6],7);
+window.__etale={map};
 const SHOMW=(l,max,o={})=>L.tileLayer(`https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&request=GetTile&version=1.0.0&layer=${l}&style=normal&tilematrixset=3857&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/png`,{maxNativeZoom:max,maxZoom:19,attribution:'© Shom',...o});
 const IGNW=(l,tms,min,max,fmt,o={})=>L.tileLayer(`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${l}&STYLE=normal&TILEMATRIXSET=${tms}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=${fmt}`,{minNativeZoom:min,maxNativeZoom:max,maxZoom:19,...o});
 const carto=()=>L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'});
@@ -1349,6 +1357,43 @@ function locate(){
   {enableHighAccuracy:true,maximumAge:15000,timeout:20000});
 }
 $('#locbtn').onclick=locate;$('#locate').onclick=locate;
+
+/* ---------- Boussole : nord en haut ou carte orientée selon le téléphone ---------- */
+const CMP={mode:'north',h:null,target:null,raf:0,got:false,src:null};
+function needle(){const b=map.getBearing?map.getBearing():0;$('#needle').style.transform=`rotate(${b}deg)`}
+map.on('rotate',needle);
+function onOrient(e){
+  let h=null;
+  if(e.webkitCompassHeading!=null)h=e.webkitCompassHeading;
+  else if(e.absolute&&e.alpha!=null)h=360-e.alpha;
+  if(h==null||isNaN(h))return;
+  const so=(screen.orientation&&screen.orientation.angle)||window.orientation||0;h=(h+so+360)%360;
+  CMP.got=true;CMP.target=h;if(!CMP.raf)CMP.raf=requestAnimationFrame(stepOrient);
+}
+function stepOrient(){
+  CMP.raf=0;if(CMP.mode!=='heading'||CMP.target==null)return;
+  if(CMP.h==null)CMP.h=CMP.target;
+  let d=((CMP.target-CMP.h+540)%360)-180;           // plus court chemin
+  if(Math.abs(d)<.5)return;
+  CMP.h=(CMP.h+d*.25+360)%360;                       // lissage
+  map.setBearing(-CMP.h);
+  CMP.raf=requestAnimationFrame(stepOrient);
+}
+async function compassOn(){
+  try{if(typeof DeviceOrientationEvent!=='undefined'&&typeof DeviceOrientationEvent.requestPermission==='function'){const r=await DeviceOrientationEvent.requestPermission();if(r!=='granted'){toast('Orientation refusée : autorise l\'accès aux capteurs pour ce site');return}}}catch(err){toast('Orientation indisponible');return}
+  CMP.mode='heading';CMP.h=null;CMP.got=false;
+  CMP.src='ondeviceorientationabsolute' in window?'deviceorientationabsolute':'deviceorientation';
+  addEventListener(CMP.src,onOrient,true);
+  $('#compass').classList.add('on');$('#cmode').textContent='Orientée';toast('Carte orientée selon ton téléphone');
+  setTimeout(()=>{if(CMP.mode==='heading'&&!CMP.got){compassOff();toast('Pas de boussole détectée sur cet appareil')}},2500);
+}
+function compassOff(){
+  if(CMP.src)removeEventListener(CMP.src,onOrient,true);CMP.mode='north';CMP.target=null;cancelAnimationFrame(CMP.raf);CMP.raf=0;
+  map.setBearing(0);$('#compass').classList.remove('on');$('#cmode').textContent='';
+}
+$('#compass').onclick=ev=>{ev.stopPropagation();CMP.mode==='heading'?(compassOff(),toast('Nord en haut')):compassOn()};
+L.DomEvent.disableClickPropagation($('#compass'));
+needle();
 
 /* ---------- Bandeau de cartes ---------- */
 const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],

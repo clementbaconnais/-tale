@@ -494,24 +494,8 @@ const IGNW=(l,tms,min,max,fmt,o={})=>L.tileLayer(`https://data.geopf.fr/wmts?SER
 const carto=()=>L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'});
 const bases={
  'Carte marine (Shom-IGN)':L.layerGroup([carto(),IGNW('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS','PM_6_16',6,16,'image/png',{attribution:'© Shom-IGN, non destiné à la navigation'})]),
- 'Photo aérienne (IGN)':L.layerGroup([L.tileLayer(esri('World_Imagery'),{maxZoom:19,attribution:'Esri, Maxar'}),IGNW('HR.ORTHOIMAGERY.ORTHOPHOTOS','PM_6_19',6,19,'image/jpeg',{attribution:'© IGN'})]),
- 'Photo infrarouge (IGN)':L.layerGroup([carto(),IGNW('ORTHOIMAGERY.ORTHOPHOTOS.IRC','PM',0,19,'image/jpeg',{attribution:'© IGN, infrarouge couleur'})])
+ 'Photo aérienne (IGN)':L.layerGroup([L.tileLayer(esri('World_Imagery'),{maxZoom:19,attribution:'Esri, Maxar'}),IGNW('HR.ORTHOIMAGERY.ORTHOPHOTOS','PM_6_19',6,19,'image/jpeg',{attribution:'© IGN'})])
 };
-/* Couches satellite (NASA GIBS) et infrarouge IGN : le nom exact de la couche est testé au premier affichage */
-const probe1=async(cands)=>{for(const c of cands){try{const r=await fetch(c.test);if(r.ok&&/image/.test(r.headers.get('content-type')||''))return c}catch(e){}}return null};
-const tileXY=(lat,lon,z)=>{const n=2**z,r=lat*Math.PI/180;return [Math.floor((lon+180)/360*n),Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)]};
-function gibsLayer(names,label){
-  const lyr=L.tileLayer('',{maxNativeZoom:7,maxZoom:19,opacity:.7,attribution:'NASA GIBS · '+label});
-  lyr.on('add',async()=>{if(lyr._probed)return;lyr._probed=true;
-    const cands=[];for(const n of names)for(const t of ['GoogleMapsCompatible_Level7','GoogleMapsCompatible_Level9','GoogleMapsCompatible_Level8','GoogleMapsCompatible_Level6'])cands.push({name:n,tms:t,url:`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${n}/default/default/${t}/{z}/{y}/{x}.png`,test:`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${n}/default/default/${t}/3/2/3.png`});
-    const ok=await probe1(cands);if(!ok){lyr._probed=false;toast(label+' indisponible pour le moment');return}
-    lyr._gibs=ok.name;lyr.options.maxNativeZoom=+ok.tms.match(/\d+$/)[0];lyr.setUrl(ok.url)});
-  return lyr;
-}
-(()=>{const irc=bases['Photo infrarouge (IGN)'].getLayers()[1];irc.on('add',async()=>{if(irc._probed)return;irc._probed=true;const [x,y]=tileXY(47.25,-2.3,13);
-  const cands=[];for(const L0 of ['ORTHOIMAGERY.ORTHOPHOTOS.IRC','ORTHOIMAGERY.ORTHOPHOTOS.IRC-EXPRESS.2024','ORTHOIMAGERY.ORTHOPHOTOS.IRC-EXPRESS.2023'])for(const t of ['PM','PM_0_19','PM_6_19','PM_0_20'])
-    cands.push({url:`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${L0}&STYLE=normal&TILEMATRIXSET=${t}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/jpeg`,test:`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${L0}&STYLE=normal&TILEMATRIXSET=${t}&TILEMATRIX=13&TILEROW=${y}&TILECOL=${x}&FORMAT=image/jpeg`});
-  const ok=await probe1(cands);if(ok)irc.setUrl(ok.url);else{irc._probed=false;toast('Photo infrarouge indisponible pour le moment')}})})();
 const wms=(url,layers,o={})=>L.tileLayer.wms(url,{layers,format:'image/png',transparent:true,version:'1.1.1',...o});
 const RELIEF=['MNT_ATL100m_HOMONIM_PBMA_3857_WMTS',13,'MNT_COTIER_GNB_PAPI_SM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_PERTUIS_HOMONIM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_ILE_DE_RE_5m_PBMA_3857_WMTS',15,'MNT_COTIER_ARCACHON_HOMONIM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_GIRONDE_AVAL_20m_PBMA_3857_WMTS',15,'MNT_COTIER_DETROIT_PDC_20m_PBMA_WMTS_3857',15,'MNT_COTIER_BAIE_SJL_TANDEM_20m_3857_WMTS',15,'MNT_COTIER_PORT_SM_PAPI_SM_5m_PBMA_3857_WMTS',15,
  'L3D_MAR_NHDF_2016_2018_PYR_3857_WMTS',17,'L3D_MAR_MORBIHAN_2015_PYR_3857_WMTS',17,'L3D_MAR_PNMI_2012_PYR_3857_WMTS',17,'LITTO3D_FINISTR_2014_PYR_3857_WMTS',17,'LITTO3D_BZH_2018_2021_PYR_3857_WMTS',17,'LITTO3D_NAQ_2020_2022_PYR_PNG_3857_WMTS',17,'L3D_LIDAR_RANCE_2019_WMTS_3857',17,'L3D_LIDAR_ROCHES_DOUVRES_BARNOUIC_2022_WMTS_3857',17,'MNT_MED100m_GDL_CA_HOMONIM_PBMA_3857_WMTS',13,'LITTO3D_PACA_2015_PYR_3857_WMTS',17,'L3D_LIDAR_CORSE_2017_2018_PYR_3857_WMTS',17];
@@ -522,10 +506,6 @@ const overlays={
  'Nature des fonds (Shom)':SHOMW('NDF_PYR-PNG_WLD_3857_WMTS',13,{opacity:.6}),
  'Relief sous-marin détaillé (Shom, Litto3D)':relief,
  'Profondeurs (EMODnet)':wms('https://ows.emodnet-bathymetry.eu/wms','emodnet:mean_multicolour',{opacity:.55,attribution:'EMODnet Bathymetry'}),
- 'Isobathes (EMODnet)':wms('https://ows.emodnet-bathymetry.eu/wms','emodnet:contours',{opacity:.9}),
- 'Température de l\'eau (satellite)':gibsLayer(['GHRSST_L4_MUR_Sea_Surface_Temperature','GHRSST_L4_MUR25_Sea_Surface_Temperature','GHRSST_L4_GAMSSA_ABOM_GDS2_Sea_Surface_Temperature_v1_STD'],'température de surface (GHRSST MUR)'),
- 'Chlorophylle (satellite)':gibsLayer(['MODIS_Aqua_L3_Chlorophyll_A_8Day','MODIS_Aqua_L3_Chlorophyll_A_8_Day','MODIS_Aqua_Chlorophyll_A','VIIRS_NOAA20_Chlorophyll_a','VIIRS_SNPP_L2_Chlorophyll_A','MODIS_Aqua_L2_Chlorophyll_A','OCI_PACE_Chlorophyll_a'],'chlorophylle'),
- 'Courants max. (Shom)':SHOMW('COURANTS2D_WMTS_VMAX_3857',13,{opacity:.6}),
  'Limites de pêche (Shom)':SHOMW('LIMITES_PECHE_PYR_PNG_3857',17),
  'Mes spots':L.layerGroup(),
  'Mes prises':L.layerGroup()
@@ -1137,8 +1117,8 @@ function locate(){
 $('#locbtn').onclick=locate;$('#locate').onclick=locate;
 
 /* ---------- Bandeau de cartes ---------- */
-const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['base','Infrarouge','Photo infrarouge (IGN)'],['sep'],['ov','Temp. eau','Température de l\'eau (satellite)'],['ov','Chlorophylle','Chlorophylle (satellite)'],
- ['ov','Fonds','Nature des fonds (Shom)'],['ov','Relief','Relief sous-marin détaillé (Shom, Litto3D)'],['ov','Profondeurs','Profondeurs (EMODnet)'],['ov','Épaves','Épaves et obstructions (Shom)'],['ov','Courants','Courants max. (Shom)'],['ov','Limites pêche','Limites de pêche (Shom)'],['ov','Balisage','Balisage (OpenSeaMap)']];
+const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],
+ ['ov','Fonds','Nature des fonds (Shom)'],['ov','Relief','Relief sous-marin détaillé (Shom, Litto3D)'],['ov','Profondeurs','Profondeurs (EMODnet)'],['ov','Épaves','Épaves et obstructions (Shom)'],['ov','Limites pêche','Limites de pêche (Shom)'],['ov','Balisage','Balisage (OpenSeaMap)']];
 function renderBar(){
   $('#mapbar').innerHTML='<button class="mchip" id="legbtn" style="border-color:var(--mag);color:var(--mag)">Légende</button>'+BAR.map((b,i)=>b[0]==='sep'?'<span class="mchip sep"></span>':`<button class="mchip ${b[0]==='base'?'base':''} ${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])?'on':''}" data-i="${i}" aria-pressed="${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])}">${b[1]}</button>`).join('');
   $('#mapbar').querySelectorAll('[data-i]').forEach(x=>x.onclick=ev=>{ev.stopPropagation();const b=BAR[+x.dataset.i];b[0]==='base'?setBase(b[2]):toggleOv(b[2])});
@@ -1164,19 +1144,6 @@ const LEGENDS={
   <li><b>Magenta</b> : informations nautiques (feux, zones réglementées, câbles, mouillages interdits).</li>
   <li><b>Lettres en italique</b> (S, R, V, G, Co…) : nature du fond au point de sonde (S sable, R roche, V vase, G gravier, Co coquillages).</li></ul>`},
  'Photo aérienne (IGN)':{title:'Photo aérienne (IGN)',html:`<p>Photo vue du ciel, très précise près des côtes françaises.</p><ul><li><b>Taches sombres dans l'eau claire</b> : roches, champs d'algues ou herbiers. Le sable apparaît clair.</li><li>La photo a été prise à une marée donnée : comparer avec la carte marine aide à voir ce qui découvre.</li><li>Au large, l'image passe sur une photo satellite moins détaillée.</li></ul>`},
- 'Photo infrarouge (IGN)':{title:'Photo infrarouge (IGN)',html:`
-  <p>Photo aérienne prise en infrarouge : la végétation vivante renvoie beaucoup d'infrarouge et apparaît en <b>rouge</b>.</p>
-  ${sw('#d6262b','Rouge vif : algues sur les roches, herbiers, prés salés, végétation à terre')}${sw('#e9e2d0','Blanc-beige : sable nu, plages, bancs')}${sw('#4a5a66','Gris-bleu : vase, eau peu profonde ou turbide')}${sw('#0b1a24','Noir : eau profonde (l\'eau absorbe l\'infrarouge)')}
-  <ul><li>Les <b>taches rouges en mer</b> près de la côte sont des roches couvertes d'algues ou des herbiers : postes à bar, vieille, dorade, seiche.</li><li>La marée au moment de la photo change ce qui est visible : compare avec la carte marine.</li></ul>`},
- 'Température de l\'eau (satellite)':{gibs:true,title:'Température de l\'eau (satellite)',html:`
-  <p>Température de surface de la mer, analyse satellite quotidienne (dernière disponible, en général d'hier ou avant-hier), sans trous dus aux nuages.</p>
-  <ul><li>Cherche les <b>fronts</b> : là où la couleur change vite sur une courte distance. Ce sont des rencontres de masses d'eau où s'accumule la nourriture ; maquereau, bar et thon les suivent.</li>
-  <li>Compare avec la plage de température de ton espèce (onglet Fenêtres).</li><li>Maille d'environ 1 km : peu fiable dans les ports, estuaires et baies étroites.</li></ul>`},
- 'Chlorophylle (satellite)':{gibs:true,title:'Chlorophylle (satellite)',html:`
-  <p>Concentration de chlorophylle à la surface, mesurée par satellite : elle indique la quantité de plancton.</p>
-  <ul><li><b>Couleurs chaudes</b> : beaucoup de plancton, donc de petits poissons fourrage (sprat, sardine, lançon) et les prédateurs derrière.</li>
-  <li>Le long des côtes et après une tempête, des valeurs très fortes signalent souvent une <b>eau turbide</b> (sédiments) : pêche plutôt avec des leurres voyants, bruyants ou à l'appât.</li>
-  <li>Zones vides : nuages le jour du passage du satellite.</li></ul>`},
  'Nature des fonds (Shom)':{shom:'NDF_PYR-PNG_WLD_3857_WMTS',title:'Nature des fonds (Shom, cartes 1:50 000)',html:`
   <p>Chaque couleur est un type de fond. Les codes du Shom se lisent lettre par lettre, la première étant le sédiment dominant :</p>
   <table style="width:100%;font-size:13px;border-collapse:collapse"><tbody>
@@ -1193,7 +1160,6 @@ const LEGENDS={
   <li><b>Zones très détaillées</b> (Bretagne, Morbihan, Nouvelle-Aquitaine, Normandie, Pertuis…) : relevés laser Litto3D au mètre près. On y voit les têtes de roche, chenaux et failles.</li>
   <li>Ailleurs, la précision est d'environ 100 m.</li></ul>`},
  'Profondeurs (EMODnet)':{img:'https://ows.emodnet-bathymetry.eu/wms?service=WMS&request=GetLegendGraphic&version=1.1.1&format=image/png&layer=emodnet:mean_multicolour',title:'Profondeurs (EMODnet)',html:'<p>Profondeur moyenne du fond, en dégradé de couleurs (échelle ci-dessous, en mètres). Maille d\'environ 100 m : idéal pour voir les grandes formes (chenaux, plateaux), pas les roches isolées.</p>'},
- 'Isobathes (EMODnet)':{title:'Isobathes (EMODnet)',html:'<p>Lignes de même profondeur. Des lignes serrées = une pente forte (cassure, tombant) ; espacées = un fond plat.</p>'},
  'Épaves et obstructions (Shom)':{title:'Épaves et obstructions (Shom)',html:`
   <ul><li><b>Silhouette de coque</b> : épave dont une partie peut être visible ou dangereuse.</li>
   <li><b>Trait barré de petits traits</b> : épave immergée, sans danger pour la navigation de surface.</li>
@@ -1201,7 +1167,6 @@ const LEGENDS={
   <li><b>Chiffre à côté</b> : hauteur d'eau au-dessus de l'épave (en mètres, aux plus basses mers).</li>
   <li><b>« Obstn »</b> : obstruction (ancien ouvrage, roche isolée, objet immergé).</li></ul>
   <p>Touche une épave pour ouvrir sa fiche (nom, naufrage, longueur…).</p>`},
- 'Courants max. (Shom)':{shom:'COURANTS2D_WMTS_VMAX_3857',title:'Courants maximaux (Shom)',html:'<p>Vitesse maximale du courant de marée, en couleur : plus c\'est chaud, plus le courant est fort. Les zones de fort courant sont riches en nourriture (bar, lieu) mais se pêchent surtout en début et fin de courant. Échelle ci-dessous quand le Shom la fournit.</p>'},
  'Limites de pêche (Shom)':{shom:'LIMITES_PECHE_PYR_PNG_3857',title:'Limites de pêche (Shom)',html:'<p>Lignes et zones liées à la réglementation de la pêche (limites administratives, cantonnements, zones particulières). Avant de pêcher dans une zone délimitée, vérifie la réglementation locale auprès des affaires maritimes.</p>'},
  'Balisage (OpenSeaMap)':{title:'Balisage (OpenSeaMap)',html:`
   ${sw('linear-gradient(#111 50%,#f2c200 50%)','<b>Cardinales</b> (noir et jaune) : un danger est du côté opposé à leur nom. Une cardinale Nord se passe au nord du danger. Souvent sur une roche : bon poste.')}
@@ -1219,17 +1184,10 @@ function showLegend(){
   for(const [k,l] of Object.entries(overlays))if(map.hasLayer(l)&&LEGENDS[k])items.push(k);
   if(findLayer&&map.hasLayer(findLayer))items.push('_find');
   const block=k=>{if(k==='_find')return `<section style="margin-bottom:16px"><h3 style="margin-top:0">Spots potentiels (Repérer)</h3>${sw('#c0136c','Pastille numérotée : poste suggéré, classé par note. Touche-la pour voir pourquoi.','dot')}</section>`;
-    const L0=LEGENDS[k];return `<section style="margin-bottom:16px"><h3 style="margin-top:0">${esc(L0.title)}</h3>${L0.html}${L0.gibs?`<div data-gibs="${esc(k)}"></div>`:''}${L0.img||L0.shom?`<img data-leg="${esc(k)}" alt="Légende ${esc(L0.title)}" style="max-width:100%;display:none;margin-top:6px;background:#fff;border-radius:6px;padding:4px">`:''}</section>`};
+    const L0=LEGENDS[k];return `<section style="margin-bottom:16px"><h3 style="margin-top:0">${esc(L0.title)}</h3>${L0.html}${L0.img||L0.shom?`<img data-leg="${esc(k)}" alt="Légende ${esc(L0.title)}" style="max-width:100%;display:none;margin-top:6px;background:#fff;border-radius:6px;padding:4px">`:''}</section>`};
   openModal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2>Légende</h2><button class="btn sm" data-x>Fermer</button></div>
    <p class="sub" style="margin-top:0">Pour la carte et les couches affichées en ce moment. Active d'autres couches dans le bandeau pour voir leur légende.</p>${items.map(block).join('')}`);
   $('#mcard').dataset.leg='1';
-  $('#mcard').querySelectorAll('[data-gibs]').forEach(async d=>{const ly=overlays[d.dataset.gibs];if(!ly||!ly._gibs)return;
-    try{const x=await (await fetch(`https://gibs.earthdata.nasa.gov/colormaps/v1.3/${ly._gibs}.xml`)).text();const doc=new DOMParser().parseFromString(x,'text/xml');
-      const es=[...doc.querySelectorAll('ColorMapEntry')].filter(e=>!/true/i.test(e.getAttribute('transparent')||'')&&!/true/i.test(e.getAttribute('nodata')||''));
-      if(es.length<2)return;const step=Math.max(1,Math.floor(es.length/24));const cols=es.filter((_,i)=>i%step===0).map(e=>'rgb('+e.getAttribute('rgb')+')');
-      const lab=e=>(e.getAttribute('label')||e.getAttribute('value')||'').replace(/[\[\]()]/g,'').split(',')[0];
-      const units=(doc.querySelector('ColorMap')||{getAttribute:()=>''}).getAttribute('units')||'';
-      d.innerHTML=`<div style="height:14px;border-radius:4px;background:linear-gradient(90deg,${cols.join(',')})"></div><div class="row" style="justify-content:space-between;font-size:12px;color:var(--mute)"><span>${esc(lab(es[0]))}</span><span>${esc(lab(es[Math.floor(es.length/2)]))}</span><span>${esc(lab(es[es.length-1]))} ${esc(units)}</span></div>`}catch(e){}});
   $('#mcard').querySelectorAll('img[data-leg]').forEach(async im=>{const L0=LEGENDS[im.dataset.leg];const u=L0.img||await shomLegend(L0.shom);if(!u)return;im.onload=()=>{if(im.naturalWidth>4)im.style.display='block'};im.onerror=()=>im.remove();im.src=u});
 }
 function setBase(n){Object.entries(bases).forEach(([k,l])=>{if(k!==n&&map.hasLayer(l))map.removeLayer(l)});if(!map.hasLayer(bases[n]))bases[n].addTo(map);renderBar()}
@@ -1237,13 +1195,11 @@ function toggleOv(n,on){const l=overlays[n],has=map.hasLayer(l);if(on===undefine
 map.on('baselayerchange overlayadd overlayremove',renderBar);
 L.DomEvent.disableClickPropagation($('#mapbar'));L.DomEvent.disableScrollPropagation($('#mapbar'));L.DomEvent.disableClickPropagation($('#locbtn'));
 function viewAs(v){
-  if(!S.pt)return;if(innerWidth<860)document.querySelector('.mapwrap').scrollIntoView({behavior:'smooth',block:'start'});const z=Math.max(map.getZoom(),v==='photo'||v==='irc'?17:15);map.setView([S.pt.lat,S.pt.lon],z);
+  if(!S.pt)return;if(innerWidth<860)document.querySelector('.mapwrap').scrollIntoView({behavior:'smooth',block:'start'});const z=Math.max(map.getZoom(),v==='photo'?17:15);map.setView([S.pt.lat,S.pt.lon],z);
   if(v==='photo'){setBase('Photo aérienne (IGN)')}
-  if(v==='irc'){setBase('Photo infrarouge (IGN)')}
   if(v==='marine'){setBase('Carte marine (Shom-IGN)')}
   if(v==='relief'){setBase('Carte marine (Shom-IGN)');toggleOv('Relief sous-marin détaillé (Shom, Litto3D)',true);toggleOv('Profondeurs (EMODnet)',true)}
   if(v==='fonds'){toggleOv('Nature des fonds (Shom)',true)}
-  if(v==='courants'){toggleOv('Courants max. (Shom)',true);map.setZoom(Math.min(z,12))}
 }
 
 /* ---------- Épaves cliquables (Shom WFS) ---------- */
@@ -1325,7 +1281,7 @@ function whyHTML(){
   return `<div class="why">${b.length?'<ul>'+b.map(x=>'<li>'+x+'</li>').join('')+'</ul>':'<p class="sub">Pas de structure marquante détectée ici (données de relief ou de fond absentes).</p>'}
    ${fits.length?`<div class="sub" style="margin-top:8px">Espèces adaptées à ce poste (profondeur, fond, structure) :</div><div class="fits">${fits.map(f=>`<span class="badge" title="${f.v}/100">${esc(f.sp.name)} · ${f.v}</span>`).join('')}</div>`:''}
    <div class="sub" style="margin-top:10px">Voir le spot sur :</div>
-   <div class="row" style="margin-top:6px"><button class="btn sm" data-view="photo">Photo aérienne</button><button class="btn sm" data-view="irc">Infrarouge</button><button class="btn sm" data-view="relief">Relief</button><button class="btn sm" data-view="fonds">Nature des fonds</button><button class="btn sm" data-view="courants">Courants</button><button class="btn sm" data-view="marine">Carte marine</button></div></div>`;
+   <div class="row" style="margin-top:6px"><button class="btn sm" data-view="photo">Photo aérienne</button><button class="btn sm" data-view="relief">Relief</button><button class="btn sm" data-view="fonds">Nature des fonds</button><button class="btn sm" data-view="marine">Carte marine</button></div></div>`;
 }
 
 /* ---------- Démarrage ---------- */

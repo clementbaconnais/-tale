@@ -2,7 +2,7 @@
    - coque de l'app (page, Leaflet, icônes) : servie depuis le cache, mise à jour en arrière-plan
    - données (météo, marée, profondeurs, Shom) : réseau d'abord, cache si pas de réseau
    - tuiles de carte consultées : cache d'abord, limité en nombre */
-const V = 'etale-v4';
+const V = 'etale-v5';
 const SHELL = V + '-shell', DATA = V + '-data', TILES = V + '-tiles';
 const SHELL_URLS = [
   './', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',
@@ -22,8 +22,8 @@ async function trim(name, max) {
   const c = await caches.open(name), keys = await c.keys();
   for (let i = 0; i < keys.length - max; i++) await c.delete(keys[i]);
 }
-const isTile = u => /\/tile\/|wmts|World_Imagery|basemaps\.cartocdn|tiles\.openseamap|GetMap|gibs\./i.test(u) && !/GetCapabilities|GetFeature/i.test(u);
-const isData = u => /open-meteo\.com|rest\.emodnet|services\.data\.shom\.fr.*(GetFeature|wfs)|photon\.komoot|data\.geopf\.fr\/geocodage|nominatim/i.test(u);
+const isTile = u => /\/tile\/|wmts|basemaps\.cartocdn|tiles\.openseamap|GetMap|gibs\./i.test(u) && !/GetCapabilities|GetFeature/i.test(u);
+const isData = u => /open-meteo\.com|rest\.emodnet|services\.data\.shom\.fr.*(GetFeature|wfs)|photon\.komoot|data\.geopf\.fr\/geocodage/i.test(u);
 
 self.addEventListener('fetch', e => {
   const req = e.request;

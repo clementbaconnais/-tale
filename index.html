@@ -650,6 +650,7 @@ const IGNW=(l,tms,min,max,fmt,o={})=>L.tileLayer(`https://data.geopf.fr/wmts?SER
 const carto=()=>L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'});
 const bases={
  'Carte marine (Shom-IGN)':L.layerGroup([carto(),IGNW('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS','PM_6_16',6,16,'image/png',{attribution:'© Shom-IGN, non destiné à la navigation',className:'coastchart'})]),
+ 'Plan (IGN)':L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png',{maxNativeZoom:18,maxZoom:19,attribution:'© IGN, Plan IGN'}),
  'Photo aérienne (IGN)':L.layerGroup([carto(),IGNW('HR.ORTHOIMAGERY.ORTHOPHOTOS','PM_6_19',6,19,'image/jpeg',{attribution:'© IGN'})])
 };
 const wms=(url,layers,o={})=>L.tileLayer.wms(url,{layers,format:'image/png',transparent:true,version:'1.1.1',...o});
@@ -1673,7 +1674,7 @@ const lon2x=(lon,z)=>Math.floor((lon+180)/360*2**z);
 const lat2y=(lat,z)=>{const r=lat*Math.PI/180;return Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*2**z)};
 function zoneLayers(){
   const out=[],add=l=>{if(l.getLayers)l.getLayers().forEach(add);else if(l._url||l.wmsParams)out.push(l)};
-  add(bases['Carte marine (Shom-IGN)']);if(map.hasLayer(bases['Photo aérienne (IGN)'])||BASE.user==='Photo aérienne (IGN)')add(bases['Photo aérienne (IGN)']);
+  for(const [k,b] of Object.entries(bases))if(k==='Carte marine (Shom-IGN)'||map.hasLayer(b)||BASE.user===k)add(b);
   for(const [k,l] of Object.entries(overlays))if(!/^Mes |Relief sous-marin/.test(k)&&map.hasLayer(l)&&(!l.wmsParams||l._map))add(l);
   return [...new Set(out)];
 }
@@ -1910,7 +1911,7 @@ function readSharedSpots(){
 }
 
 /* ---------- Bandeau de cartes ---------- */
-const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],
+const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Plan','Plan (IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],
  ['wind','Vent','Vent'],['ov','Fonds','Nature des fonds (Shom)'],['ov','Relief','Relief sous-marin détaillé (Shom, Litto3D)'],['ov','Profondeurs','Profondeurs (EMODnet)'],['ov','Épaves','Épaves et obstructions (Shom)'],['ov','Limites pêche','Limites de pêche (Shom)'],['ov','Balisage','Balisage (OpenSeaMap)']];
 function renderBar(){
   const nOv=Object.entries(overlays).filter(([k,l])=>!/^Mes /.test(k)&&map.hasLayer(l)).length;
@@ -2000,7 +2001,7 @@ function tileURL(layer,x,y,z){
     return l._url+L.Util.getParamString({...l.wmsParams,width:256,height:256,srs:'EPSG:3857',bbox:[x0,y0,x1,y1].join(',')})}
   if(!l._url)return null;return L.Util.template(l._url,{...l.options,x,y,z,s:'a',r:''});
 }
-const LAYER_INFO={'Carte marine (Shom-IGN)':'Carte marine','Photo aérienne (IGN)':'Photo aérienne','Nature des fonds (Shom)':'Nature des fonds','Relief sous-marin détaillé (Shom, Litto3D)':'Relief sous-marin','Profondeurs (EMODnet)':'Profondeurs','Épaves et obstructions (Shom)':'Épaves','Limites de pêche (Shom)':'Limites de pêche','Aires marines protégées (OFB)':'Aires protégées','Balisage (OpenSeaMap)':'Balisage'};
+const LAYER_INFO={'Carte marine (Shom-IGN)':'Carte marine','Plan (IGN)':'Plan','Photo aérienne (IGN)':'Photo aérienne','Nature des fonds (Shom)':'Nature des fonds','Relief sous-marin détaillé (Shom, Litto3D)':'Relief sous-marin','Profondeurs (EMODnet)':'Profondeurs','Épaves et obstructions (Shom)':'Épaves','Limites de pêche (Shom)':'Limites de pêche','Aires marines protégées (OFB)':'Aires protégées','Balisage (OpenSeaMap)':'Balisage'};
 function showLayers(){
   const c=map.getCenter(),z=Math.max(9,Math.min(14,map.getZoom())),[x,y]=(()=>{const n=2**z,r=c.lat*Math.PI/180;return [Math.floor((c.lng+180)/360*n),Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)]})();
   const baseImg=tileURL(bases['Carte marine (Shom-IGN)'],x,y,z);
@@ -2032,6 +2033,7 @@ const LEGENDS={
   <li><b>Croix, astérisques, signes « + »</b> : roches, couvrantes ou découvrantes. Les pêcheurs les cherchent, les bateaux les évitent.</li>
   <li><b>Magenta</b> : informations nautiques (feux, zones réglementées, câbles, mouillages interdits).</li>
   <li><b>Lettres en italique</b> (S, R, V, G, Co…) : nature du fond au point de sonde (S sable, R roche, V vase, G gravier, Co coquillages).</li></ul>`},
+ 'Plan (IGN)':{title:'Plan (IGN)',html:`<p>Le plan de l'IGN, dans l'esprit de Google Maps : routes, ports, parkings, noms de lieux, plages et rochers, lisible à toutes les échelles. Pratique pour préparer l'accès à un spot du bord ou repérer une cale.</p><p>En mer, il n'y a que le trait de côte et quelques noms : passe sur la carte marine pour les profondeurs et les dangers.</p>`},
  'Photo aérienne (IGN)':{title:'Photo aérienne (IGN)',html:`<p>Photo vue du ciel, très précise près des côtes françaises.</p><ul><li><b>Taches sombres dans l'eau claire</b> : roches, champs d'algues ou herbiers. Le sable apparaît clair.</li><li>La photo a été prise à une marée donnée : comparer avec la carte marine aide à voir ce qui découvre.</li><li>Au large, l'image passe sur une photo satellite moins détaillée.</li></ul>`},
  'Nature des fonds (Shom)':{shom:'NDF_PYR-PNG_WLD_3857_WMTS',title:'Nature des fonds (Shom, cartes 1:50 000)',html:`
   <p>Chaque couleur est un type de fond. Les codes du Shom se lisent lettre par lettre, la première étant le sédiment dominant :</p>

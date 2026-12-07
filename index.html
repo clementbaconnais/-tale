@@ -621,7 +621,7 @@ const IGNW=(l,tms,min,max,fmt,o={})=>L.tileLayer(`https://data.geopf.fr/wmts?SER
 const carto=()=>L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'});
 const bases={
  'Carte marine (Shom-IGN)':L.layerGroup([carto(),IGNW('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS','PM_6_16',6,16,'image/png',{attribution:'© Shom-IGN, non destiné à la navigation'})]),
- 'Photo aérienne (IGN)':L.layerGroup([L.tileLayer(esri('World_Imagery'),{maxZoom:19,attribution:'Esri, Maxar'}),IGNW('HR.ORTHOIMAGERY.ORTHOPHOTOS','PM_6_19',6,19,'image/jpeg',{attribution:'© IGN'})])
+ 'Photo aérienne (IGN)':L.layerGroup([L.tileLayer(esri('World_Imagery'),{maxNativeZoom:9,maxZoom:19}),L.tileLayer(esri('World_Imagery')+'?blankTile=false',{maxZoom:19,attribution:'Esri, Maxar'}),IGNW('HR.ORTHOIMAGERY.ORTHOPHOTOS','PM_6_19',6,19,'image/jpeg',{attribution:'© IGN'})])
 };
 const wms=(url,layers,o={})=>L.tileLayer.wms(url,{layers,format:'image/png',transparent:true,version:'1.1.1',...o});
 const RELIEF=['MNT_ATL100m_HOMONIM_PBMA_3857_WMTS',13,'MNT_COTIER_GNB_PAPI_SM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_MORBIHAN_TANDEM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_PERTUIS_HOMONIM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_ILE_DE_RE_5m_PBMA_3857_WMTS',15,'MNT_COTIER_ARCACHON_HOMONIM_20m_PBMA_3857_WMTS',15,'MNT_COTIER_GIRONDE_AVAL_20m_PBMA_3857_WMTS',15,'MNT_COTIER_DETROIT_PDC_20m_PBMA_WMTS_3857',15,'MNT_COTIER_BAIE_SJL_TANDEM_20m_3857_WMTS',15,'MNT_COTIER_PORT_SM_PAPI_SM_5m_PBMA_3857_WMTS',15,

@@ -2,7 +2,7 @@
    - coque de l'app (page, Leaflet, icônes) : servie depuis le cache, mise à jour en arrière-plan
    - données (météo, marée, profondeurs, Shom) : réseau d'abord, cache si pas de réseau
    - tuiles de carte consultées : cache d'abord, limité en nombre */
-const V = 'etale-v1';
+const V = 'etale-v2';
 const SHELL = V + '-shell', DATA = V + '-data', TILES = V + '-tiles';
 const SHELL_URLS = [
   './', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png',

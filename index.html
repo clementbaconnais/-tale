@@ -48,6 +48,9 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 5
 .mchip.on{background:var(--sea);color:light-dark(#fff,#04181e);border-color:var(--sea)}
 .mchip.base.on{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 .mchip.sep{width:1px;padding:0;background:var(--line);box-shadow:none;border:0;cursor:default}
+.windbox{position:absolute;left:56px;right:56px;top:10px;z-index:800;display:none;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px 10px;box-shadow:0 2px 8px #0003;font-size:13px;max-width:420px;margin:0 auto}
+.windbox.on{display:block}.windbox input{width:100%;accent-color:var(--mag);height:24px}
+.windcv{position:absolute;left:0;top:0;pointer-events:none;z-index:450}
 .locbtn{position:absolute;right:10px;bottom:30px;z-index:800;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--sea);box-shadow:0 2px 8px #0004;cursor:pointer;display:grid;place-items:center}
 .locbtn.on{background:var(--sea);color:#fff}
 .locbtn svg{width:22px;height:22px}
@@ -140,7 +143,7 @@ h3{font-size:16px;margin:20px 0 8px;font-weight:700}
   <button class="btn" id="locate" title="Me localiser">◎ <span>Me localiser</span></button>
 </header>
 <main>
-  <div class="mapwrap"><div id="map" aria-label="Carte marine"></div><div class="mapbar" id="mapbar"></div>
+  <div class="mapwrap"><div id="map" aria-label="Carte marine"></div><div class="mapbar" id="mapbar"></div><div class="windbox" id="windbox"></div>
    <button class="locbtn" id="locbtn" title="Me localiser" aria-label="Me localiser"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button></div>
   <aside>
     <div class="tabs" role="tablist">
@@ -1118,13 +1121,79 @@ $('#locbtn').onclick=locate;$('#locate').onclick=locate;
 
 /* ---------- Bandeau de cartes ---------- */
 const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],
- ['ov','Fonds','Nature des fonds (Shom)'],['ov','Relief','Relief sous-marin détaillé (Shom, Litto3D)'],['ov','Profondeurs','Profondeurs (EMODnet)'],['ov','Épaves','Épaves et obstructions (Shom)'],['ov','Limites pêche','Limites de pêche (Shom)'],['ov','Balisage','Balisage (OpenSeaMap)']];
+ ['wind','Vent','Vent'],['ov','Fonds','Nature des fonds (Shom)'],['ov','Relief','Relief sous-marin détaillé (Shom, Litto3D)'],['ov','Profondeurs','Profondeurs (EMODnet)'],['ov','Épaves','Épaves et obstructions (Shom)'],['ov','Limites pêche','Limites de pêche (Shom)'],['ov','Balisage','Balisage (OpenSeaMap)']];
 function renderBar(){
-  $('#mapbar').innerHTML='<button class="mchip" id="legbtn" style="border-color:var(--mag);color:var(--mag)">Légende</button>'+BAR.map((b,i)=>b[0]==='sep'?'<span class="mchip sep"></span>':`<button class="mchip ${b[0]==='base'?'base':''} ${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])?'on':''}" data-i="${i}" aria-pressed="${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])}">${b[1]}</button>`).join('');
-  $('#mapbar').querySelectorAll('[data-i]').forEach(x=>x.onclick=ev=>{ev.stopPropagation();const b=BAR[+x.dataset.i];b[0]==='base'?setBase(b[2]):toggleOv(b[2])});
+  $('#mapbar').innerHTML='<button class="mchip" id="legbtn" style="border-color:var(--mag);color:var(--mag)">Légende</button>'+BAR.map((b,i)=>b[0]==='sep'?'<span class="mchip sep"></span>':b[0]==='wind'?`<button class="mchip ${WIND.on?'on':''}" data-i="${i}" aria-pressed="${WIND.on}">Vent</button>`:`<button class="mchip ${b[0]==='base'?'base':''} ${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])?'on':''}" data-i="${i}" aria-pressed="${map.hasLayer(b[0]==='base'?bases[b[2]]:overlays[b[2]])}">${b[1]}</button>`).join('');
+  $('#mapbar').querySelectorAll('[data-i]').forEach(x=>x.onclick=ev=>{ev.stopPropagation();const b=BAR[+x.dataset.i];b[0]==='wind'?toggleWind():b[0]==='base'?setBase(b[2]):toggleOv(b[2])});
   $('#legbtn').onclick=ev=>{ev.stopPropagation();showLegend()};
   if($('#modal').classList.contains('on')&&$('#mcard').dataset.leg)showLegend();
 }
+
+/* ---------- Vent animé (Open-Meteo, grille de points) ---------- */
+const WIND={on:false,data:null,hi:0,cv:null,ctx:null,parts:[],raf:0,moving:false,t:null,box:null};
+const WIND_COL=[[10,'#3a86c8'],[20,'#2fa36b'],[30,'#e8a200'],[40,'#e5591c'],[999,'#c0136c']];
+const bft=k=>{const b=[1,6,12,20,29,39,50,62,75,89,103,118];let i=0;while(i<b.length&&k>=b[i])i++;return 'force '+i+' Beaufort'};
+function windColor(k){for(const [l,c] of WIND_COL)if(k<l)return c;return '#c0136c'}
+function toggleWind(on){
+  WIND.on=on===undefined?!WIND.on:on;
+  if(WIND.on){if(!WIND.cv){WIND.cv=document.createElement('canvas');WIND.cv.className='windcv';map.getContainer().appendChild(WIND.cv);WIND.ctx=WIND.cv.getContext('2d')}
+    WIND.cv.style.display='block';$('#windbox').classList.add('on');loadWind(true)}
+  else{cancelAnimationFrame(WIND.raf);if(WIND.cv){WIND.cv.style.display='none';WIND.ctx.clearRect(0,0,WIND.cv.width,WIND.cv.height)}$('#windbox').classList.remove('on')}
+  renderBar();
+}
+async function loadWind(force){
+  if(!WIND.on)return;
+  const b=map.getBounds().pad(.25),s=b.getSouth(),n=b.getNorth(),w=b.getWest(),e=b.getEast();
+  if(!force&&WIND.data&&WIND.data.s<=map.getBounds().getSouth()&&WIND.data.n>=map.getBounds().getNorth()&&WIND.data.w<=map.getBounds().getWest()&&WIND.data.e>=map.getBounds().getEast()&&Math.abs(WIND.data.z-map.getZoom())<3){startWind();return}
+  const NX=8,NY=8,lats=[],lons=[];
+  for(let i=0;i<NY;i++)for(let j=0;j<NX;j++){lats.push((s+(n-s)*i/(NY-1)).toFixed(3));lons.push((w+(e-w)*j/(NX-1)).toFixed(3))}
+  $('#windbox').innerHTML='<span class="spin"></span> Chargement du vent…';
+  try{const r=await getJSON(`https://api.open-meteo.com/v1/forecast?latitude=${lats.join(',')}&longitude=${lons.join(',')}&hourly=wind_speed_10m,wind_direction_10m,wind_gusts_10m&forecast_days=3&timezone=auto&timeformat=unixtime`);
+    const arr=Array.isArray(r)?r:[r];const times=arr[0].hourly.time.map(t=>t*1000);
+    const now=Date.now();let h0=times.findIndex(t=>t>now)-1;if(h0<0)h0=0;
+    WIND.data={s,n,w,e,z:map.getZoom(),NX,NY,times,h0,spd:arr.map(p=>p.hourly.wind_speed_10m),dir:arr.map(p=>p.hourly.wind_direction_10m),gst:arr.map(p=>p.hourly.wind_gusts_10m)};
+    if(WIND.hi<h0||WIND.hi>times.length-1)WIND.hi=h0;
+    windBox();startWind();
+  }catch(err){$('#windbox').innerHTML='Vent indisponible pour le moment.'}
+}
+function windBox(){
+  const D=WIND.data;if(!D)return;const max=Math.min(D.times.length-1,D.h0+48);
+  const c=map.getCenter(),v=windAt(c.lat,c.lng);
+  $('#windbox').innerHTML=`<div class="row" style="justify-content:space-between;gap:6px"><b>Vent · ${WIND.hi===D.h0?'maintenant':fD(D.times[WIND.hi])+' '+fT(D.times[WIND.hi])}</b><span class="sub">${v?`${r0(v.k)} km/h ${dirName(v.from)} · rafales ${r0(v.g)}`:''}</span></div><input type="range" id="wslider" min="${D.h0}" max="${max}" step="1" value="${WIND.hi}" aria-label="Heure du vent">`;
+  $('#wslider').oninput=e=>{WIND.hi=+e.target.value;windBox();seedParts()};
+  L.DomEvent.disableClickPropagation($('#windbox'));L.DomEvent.disableScrollPropagation($('#windbox'));
+}
+function windAt(lat,lon){
+  const D=WIND.data;if(!D)return null;const fx=(lon-D.w)/(D.e-D.w)*(D.NX-1),fy=(lat-D.s)/(D.n-D.s)*(D.NY-1);
+  if(fx<0||fy<0||fx>D.NX-1||fy>D.NY-1)return null;
+  const x0=Math.min(D.NX-2,Math.floor(fx)),y0=Math.min(D.NY-2,Math.floor(fy)),tx=fx-x0,ty=fy-y0,h=WIND.hi;
+  let u=0,v=0,k=0,g=0;
+  for(const [dx,dy,wt] of [[0,0,(1-tx)*(1-ty)],[1,0,tx*(1-ty)],[0,1,(1-tx)*ty],[1,1,tx*ty]]){const i=(y0+dy)*D.NX+(x0+dx),sp=D.spd[i][h],d=D.dir[i][h]*Math.PI/180;
+    if(sp==null||d==null)continue;u+=wt*(-sp*Math.sin(d));v+=wt*(-sp*Math.cos(d));k+=wt*sp;g+=wt*(D.gst[i][h]||0)}
+  return {u,v,k,g,from:(Math.atan2(-u,-v)*180/Math.PI+360)%360};
+}
+function sizeCanvas(){const c=map.getSize(),dpr=Math.min(2,devicePixelRatio||1);WIND.cv.width=c.x*dpr;WIND.cv.height=c.y*dpr;WIND.cv.style.width=c.x+'px';WIND.cv.style.height=c.y+'px';WIND.ctx.setTransform(dpr,0,0,dpr,0,0);WIND.dpr=dpr}
+function seedParts(){if(!WIND.cv)return;const c=map.getSize(),n=Math.round(Math.min(1400,c.x*c.y/450));WIND.parts=[...new Array(n)].map(()=>({x:Math.random()*c.x,y:Math.random()*c.y,a:Math.floor(Math.random()*80)}));WIND.ctx.clearRect(0,0,c.x,c.y)}
+function startWind(){
+  if(!WIND.on||!WIND.data)return;cancelAnimationFrame(WIND.raf);sizeCanvas();seedParts();
+  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const step=()=>{
+    if(!WIND.on)return;const ctx=WIND.ctx,c=map.getSize();
+    ctx.globalCompositeOperation='destination-in';ctx.fillStyle='rgba(0,0,0,.9)';ctx.fillRect(0,0,c.x,c.y);ctx.globalCompositeOperation='source-over';
+    ctx.lineWidth=2;ctx.lineCap='round';
+    for(const p of WIND.parts){
+      const ll=map.containerPointToLatLng([p.x,p.y]),wv=windAt(ll.lat,ll.lng);
+      if(!wv||p.a>90){p.x=Math.random()*c.x;p.y=Math.random()*c.y;p.a=0;continue}
+      const sc=.045,nx=p.x+wv.u*sc,ny=p.y-wv.v*sc;
+      ctx.strokeStyle=windColor(wv.k);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(nx,ny);ctx.stroke();
+      p.x=nx;p.y=ny;p.a++;if(p.x<0||p.y<0||p.x>c.x||p.y>c.y)p.a=999;
+    }
+    if(!reduce)WIND.raf=requestAnimationFrame(step);
+  };
+  if(reduce){for(let i=0;i<40;i++)step()}else WIND.raf=requestAnimationFrame(step);
+}
+map.on('movestart zoomstart',()=>{if(!WIND.on)return;cancelAnimationFrame(WIND.raf);if(WIND.ctx){const c=map.getSize();WIND.ctx.clearRect(0,0,c.x,c.y)}});
+map.on('moveend zoomend resize',()=>{if(!WIND.on)return;clearTimeout(WIND.t);WIND.t=setTimeout(()=>{loadWind(false);windBox()},250)});
 
 /* ---------- Légendes ---------- */
 const SHOM_CAPS={p:null};
@@ -1183,7 +1252,9 @@ function showLegend(){
   for(const [k,l] of Object.entries(bases))if(map.hasLayer(l)&&LEGENDS[k])items.push(k);
   for(const [k,l] of Object.entries(overlays))if(map.hasLayer(l)&&LEGENDS[k])items.push(k);
   if(findLayer&&map.hasLayer(findLayer))items.push('_find');
-  const block=k=>{if(k==='_find')return `<section style="margin-bottom:16px"><h3 style="margin-top:0">Spots potentiels (Repérer)</h3>${sw('#c0136c','Pastille numérotée : poste suggéré, classé par note. Touche-la pour voir pourquoi.','dot')}</section>`;
+  if(WIND.on)items.unshift('_wind');
+  const block=k=>{if(k==='_wind')return `<section style="margin-bottom:16px"><h3 style="margin-top:0">Vent (animé)</h3><p>Les traits se déplacent dans le sens où souffle le vent (prévision Open-Meteo à 10 m). Leur couleur donne la force :</p>${WIND_COL.map(([lim,c],i)=>sw(c,(i?'de '+WIND_COL[i-1][0]+' ':'moins de ')+(lim<999?'à '+lim+' km/h':'et plus')+' · '+bft(lim<999?lim:WIND_COL[i-1][0]+1),'line')).join('')}<p class="sub">Le curseur en haut de la carte fait défiler les 48 prochaines heures. Un vent qui souffle de la mer vers la côte (« vent de mer ») lève de la mousse et pousse la nourriture vers le bord : souvent bon pour le bar du bord, s'il reste maniable.</p></section>`;
+    if(k==='_find')return `<section style="margin-bottom:16px"><h3 style="margin-top:0">Spots potentiels (Repérer)</h3>${sw('#c0136c','Pastille numérotée : poste suggéré, classé par note. Touche-la pour voir pourquoi.','dot')}</section>`;
     const L0=LEGENDS[k];return `<section style="margin-bottom:16px"><h3 style="margin-top:0">${esc(L0.title)}</h3>${L0.html}${L0.img||L0.shom?`<img data-leg="${esc(k)}" alt="Légende ${esc(L0.title)}" style="max-width:100%;display:none;margin-top:6px;background:#fff;border-radius:6px;padding:4px">`:''}</section>`};
   openModal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2>Légende</h2><button class="btn sm" data-x>Fermer</button></div>
    <p class="sub" style="margin-top:0">Pour la carte et les couches affichées en ce moment. Active d'autres couches dans le bandeau pour voir leur légende.</p>${items.map(block).join('')}`);

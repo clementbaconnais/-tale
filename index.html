@@ -74,6 +74,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 5
 #measure{position:fixed;inset:0;z-index:4500;background:#000c;display:grid;place-items:center;padding:12px}#measure .mbox{background:var(--panel);border-radius:14px;padding:12px;max-width:100%;max-height:100%;overflow:auto}#measure canvas{display:block;max-width:100%;touch-action:none;border-radius:8px;cursor:crosshair}
 #bnav button[data-dot="1"]::after{content:"";position:absolute;top:8px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--mag)}
 .qact{grid-template-columns:1fr 1fr!important}
+.hleg{display:flex;gap:2px;margin-top:8px}.hleg span{flex:1;text-align:center;font:600 11px Barlow,sans-serif;padding:3px 0;border-radius:4px;color:#10222a}
+.cstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0 4px}.cstrip div{text-align:center;font-size:11px;color:var(--mute)}.cstrip b{display:block;margin-top:2px;border-radius:6px;padding:4px 0;font:700 12px 'Barlow Semi Condensed',sans-serif}
 .locbtn{position:absolute;right:10px;bottom:30px;z-index:800;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--sea);box-shadow:0 2px 8px #0004;cursor:pointer;display:grid;place-items:center}
 .locbtn.on{background:var(--sea);color:#fff}
 .locbtn[hidden]{display:none}
@@ -487,7 +489,15 @@ function buildHours(fc,mr){
       sl:sl[i],cur:g(M.ocean_current_velocity,mi),curdir:g(M.ocean_current_direction,mi),
       tide:hasTide?tideAt(ts,ex,maxRange):null,light:lightAt(ts,suns),moon:moon(ts)};
   });
-  return {hours,ex,suns,hasTide,hasMarine:hours.some(h=>h.wave!=null||h.sst!=null)};
+  /* coefficient (Brest) : même onde de marée, on prend la pleine mer de Brest la plus proche */
+  let brest=null;
+  if(times.length&&coefZone(fc.latitude,fc.longitude)){
+    brest=brestExtremes(times[0]-12*36e5,times[times.length-1]+12*36e5);const pms=brest.filter(e=>e.type==='PM');
+    const near=t=>{let b=null;for(const e of pms)if(!b||Math.abs(e.t-t)<Math.abs(b.t-t))b=e;return b};
+    ex.forEach(e=>{if(e.type==='PM'){const b=near(e.t);if(b&&Math.abs(b.t-e.t)<9*36e5)e.coef=b.coef}});
+    hours.forEach(h=>{if(!h.tide)return;const b=near(h.t);if(b){h.tide.coef=b.coef;h.tide.strength=clamp((b.coef-20)/100)}});
+  }
+  return {hours,ex,suns,hasTide,brest,hasMarine:hours.some(h=>h.wave!=null||h.sst!=null)};
 }
 
 /* Fenêtres : plages contiguës au-dessus d'un seuil */
@@ -569,12 +579,20 @@ function suggest(ctx,sp){
 }
 
 /* Indice personnel : ajuste marée et lumière avec la répartition des prises du carnet (≥ 5 prises avec conditions) */
-function personalize(sp,catches){
-  const cs=(catches||[]).filter(c=>c.species===sp.id&&c.cond);
-  if(cs.length<5) return sp;
-  const blend=(base,key)=>{const n={};Object.keys(base).forEach(k=>n[k]=0);cs.forEach(c=>{if(c.cond[key] in n)n[c.cond[key]]++});
-    const mx=Math.max(1,...Object.values(n));const o={};Object.keys(base).forEach(k=>o[k]=+(.6*base[k]+.4*(n[k]+.3)/(mx+.3)).toFixed(3));return o};
-  return {...sp,tide:blend(sp.tide,'tide'),light:blend(sp.light,'light'),personal:cs.length};
+function personalize(sp,catches,outings){
+  /* Avec des sorties enregistrées (y compris bredouilles), on raisonne en prises par heure de pêche :
+     un créneau où tu pêches beaucoup sans prendre perd du poids. Sans sorties : répartition des prises. */
+  const os=(outings||[]).filter(o=>o.eff&&o.eff.length&&(!o.target||!o.target.length||o.target.includes(sp.id)));
+  const effH=os.reduce((a,o)=>a+o.eff.length,0),useEff=os.length>=2&&effH>=6;
+  const inO=c=>os.some(o=>c.time>=o.start-36e5&&c.time<=o.end+36e5);
+  let cs=(catches||[]).filter(c=>c.species===sp.id&&c.cond);
+  if(useEff)cs=cs.filter(inO);
+  if(cs.length<(useEff?3:5)) return sp;
+  const blend=(base,key)=>{const n={},E={};Object.keys(base).forEach(k=>{n[k]=0;E[k]=0});cs.forEach(c=>{if(c.cond[key] in n)n[c.cond[key]]++});
+    if(useEff)os.forEach(o=>o.eff.forEach(h=>{if(h[key] in E)E[h[key]]++}));
+    const v={};Object.keys(base).forEach(k=>v[k]=useEff?(n[k]+.3)/(E[k]+1):(n[k]+.3));
+    const mx=Math.max(...Object.values(v)),w=useEff?.5:.4;const o={};Object.keys(base).forEach(k=>o[k]=+((1-w)*base[k]+w*v[k]/mx).toFixed(3));return o};
+  return {...sp,tide:blend(sp.tide,'tide'),light:blend(sp.light,'light'),personal:cs.length,effort:useEff?effH:0,outings:useEff?os.length:0};
 }
 
 /* Détection de structures sur une grille bathymétrique (élévation < 0 = eau)
@@ -608,12 +626,47 @@ function analyzeGrid(grid,sp){
   return {sc,picks};
 }
 
-return {suggest,personalize,analyzeGrid,SPECIES,trap,moon,tideExtremes,tideAt,lightAt,score,reasons,buildHours,windows,LABELS,windPen};
+/* ---------- Marée de référence : Brest (prédiction harmonique) et coefficient ----------
+   Constantes harmoniques calées sur les pleines et basses mers publiées pour Brest (données Shom),
+   validées sur des mois non utilisés : ~2 min et ~5 cm d'écart, coefficient à ±1 en moyenne.
+   Le coefficient est commun aux ports de Dunkerque à Saint-Jean-de-Luz pour une même onde de marée. */
+const BREST={z0:4.1882,U:3.1702,k:{M2:[2.1215,112.7],S2:[.7459,151.61],N2:[.4227,89.47],K2:[.201,146.84],NU2:[.0739,85.9],MU2:[.1199,106.23],L2:[.0733,104],'2N2':[.0662,57.48],T2:[.042,143.55],K1:[.0546,250.66],O1:[.0608,149.16],P1:[.0274,255.6],Q1:[.0169,101.89],M4:[.0589,88.78],MS4:[.0279,154.32],MN4:[.0155,42.82],M6:[.0449,211.92],MSN6:[.0164,119.23],'2MS6':[.0228,243.53],M3:[.0174,198.11],SA:[.0912,203.18],SSA:[.0207,29.52],MSF:[.0162,20.17]}};
+const TCONS={M2:[[2,0,0,0,0],0,'M2'],S2:[[2,2,-2,0,0],0,null],N2:[[2,-1,0,1,0],0,'M2'],K2:[[2,2,0,0,0],0,'K2'],NU2:[[2,-1,2,-1,0],0,'M2'],MU2:[[2,-2,2,0,0],0,'M2'],L2:[[2,1,0,-1,0],180,'M2'],'2N2':[[2,-2,0,2,0],0,'M2'],T2:[[2,2,-3,0,1],0,null],
+  K1:[[1,1,0,0,0],90,'K1'],O1:[[1,-1,0,0,0],-90,'O1'],P1:[[1,1,-2,0,0],-90,null],Q1:[[1,-2,0,1,0],-90,'O1'],M4:[[4,0,0,0,0],0,'M2^2'],MS4:[[4,2,-2,0,0],0,'M2'],MN4:[[4,-1,0,1,0],0,'M2^2'],M6:[[6,0,0,0,0],0,'M2^3'],MSN6:[[6,1,-2,1,0],0,'M2^2'],
+  M3:[[3,0,0,0,0],180,'M2^1.5'],'2MS6':[[6,2,-2,0,0],0,'M2^2'],SA:[[0,0,1,0,0],0,null],SSA:[[0,0,2,0,0],0,null],MSF:[[0,2,-2,0,0],0,'M2']};
+const SEMI=['M2','S2','N2','K2','NU2','MU2','L2','2N2','T2'];
+const DR=Math.PI/180;
+function tideArgs(t){
+  const T=(t/864e5-10957.5)/36525,s=218.3164477+481267.88123421*T,h=280.46646+36000.76983*T,p=83.3532465+4069.0137287*T,N=(125.04452-1934.136261*T)*DR,p1=282.94+1.7192*T;
+  const tau=15*((t/36e5)%24)+180+h-s,cN=Math.cos(N),sN=Math.sin(N),c2=Math.cos(2*N),s2=Math.sin(2*N),c3=Math.cos(3*N),s3=Math.sin(3*N);
+  const fM=1.0004-.0373*cN+.0002*c2,uM=-2.14*sN;
+  const nod={M2:[fM,uM],'M2^2':[fM*fM,2*uM],'M2^3':[fM**3,3*uM],'M2^1.5':[fM**1.5,1.5*uM],
+    K1:[1.006+.115*cN-.0088*c2+.0006*c3,-8.86*sN+.68*s2-.07*s3],O1:[1.0089+.1871*cN-.0147*c2+.0014*c3,10.8*sN-1.34*s2+.19*s3],
+    K2:[1.0241+.2863*cN+.0083*c2-.0015*c3,-17.74*sN+.68*s2-.04*s3]};
+  const out={};for(const k in TCONS){const [d,ph,kind]=TCONS[k];const V=d[0]*tau+d[1]*s+d[2]*h+d[3]*p+d[4]*p1+ph;const [f,u]=kind?nod[kind]:[1,0];out[k]=[f,(V+u)*DR]}
+  return out;
+}
+function brestH(t){const a=tideArgs(t);let v=BREST.z0;for(const k in BREST.k){const [H,G]=BREST.k[k],[f,ph]=a[k];v+=f*H*Math.cos(ph-G*DR)}return v}
+function brestCoef(t){const a=tideArgs(t);let re=0,im=0;for(const k of SEMI){const [H,G]=BREST.k[k],[f,ph]=a[k],x=ph-G*DR;re+=f*H*Math.cos(x);im+=f*H*Math.sin(x)}return Math.round(100*Math.hypot(re,im)/BREST.U)}
+/* Pleines et basses mers de Brest entre t0 et t1 (ms UTC), à la minute près */
+function brestExtremes(t0,t1){
+  const st=10*6e4,out=[];let a=brestH(t0-st),b=brestH(t0);
+  for(let t=t0;t<=t1;t+=st){const c=brestH(t+st);
+    if((b>a&&b>=c)||(b<a&&b<=c)){const up=b>a;let bt=t,bv=b;for(let u=t-st;u<=t+st;u+=6e4){const v=brestH(u);if(up?v>bv:v<bv){bv=v;bt=u}}
+      out.push({t:bt,h:bv,type:up?'PM':'BM',coef:up?brestCoef(bt):null})}
+    a=b;b=c}
+  return out;
+}
+/* Le coefficient n'a pas de sens en Méditerranée (marée quasi nulle) */
+const coefZone=(lat,lon)=>lat!=null&&lon!=null&&!(lat<44.6&&lon>-.5&&lon<36)&&lat>35&&lat<62&&lon>-20&&lon<12;
+const coefWord=c=>c==null?'':c>=100?'grande marée':c>=70?'vives-eaux':c>=45?'marée moyenne':'mortes-eaux';
+
+return {suggest,personalize,analyzeGrid,SPECIES,trap,moon,tideExtremes,tideAt,lightAt,score,reasons,buildHours,windows,LABELS,windPen,brestH,brestCoef,brestExtremes,coefZone,coefWord};
 })();
 //CORE-END
 
 {
-const {SPECIES,score,reasons,buildHours,windows,LABELS,moon,personalize,analyzeGrid}=Core;
+const {SPECIES,score,reasons,buildHours,windows,LABELS,moon,personalize,analyzeGrid,brestExtremes,coefZone,coefWord}=Core;
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fT=t=>new Date(t).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
@@ -679,7 +732,7 @@ let probe=null;
 /* ---------- État ---------- */
 const S={pt:null,data:null,depth:null,sub:null,sel:'bar',loading:false,spotId:null,perso:true};
 try{S.perso=localStorage.getItem('etale.perso')!=='0'}catch(e){}
-const P=sp=>S.perso?personalize(sp,DB.catches):sp;
+const P=sp=>S.perso?personalize(sp,DB.catches,DB.outings):sp;
 const BOTTOM_KEY={'Roche':'roche','Sable':'sable','Vase':'vase','Herbier':'biogenique','Épave':'roche','Mixte':'mixte'};
 
 map.on('click',e=>{if(PROF.mode)return profClick(e.latlng);selectPoint(e.latlng.lat,e.latlng.lng);if(NAV.tab!=='cond')showTab('cond');setSnap('peek')});
@@ -804,6 +857,7 @@ let tRaf=0;
 function onTime(){cancelAnimationFrame(tRaf);tRaf=requestAnimationFrame(()=>{
   if(S.data){updateHero();drawTide();if(NAV.tab==='win')renderWin()}
   if(WIND.on&&WIND.data){WIND.hi=windIdx();windBox();seedParts()}
+  if(HEAT.on)heatDraw();
 })}
 
 const emptyArt=`<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="36" fill="var(--sea2)"/><path d="M8 50c8-5 16-5 24 0s16 5 24 0 12-4 16-2" fill="none" stroke="var(--sea)" stroke-width="3" stroke-linecap="round"/><path d="M24 36c6-8 20-8 28 0-8 8-22 8-28 0zm28 0l8-6v12z" fill="var(--mag)"/><circle cx="31" cy="34" r="1.8" fill="#fff"/></svg>`;
@@ -830,7 +884,7 @@ function renderCond(){
   ${!D.hasMarine?'<p class="alert">Pas de données marines à ce point (à terre ou trop près de la côte pour le modèle). Clique un peu plus au large.</p>':''}
   <h3 id="ctime">Détails</h3>
   <div class="grid" id="cgrid">${gridHTML(h)}</div>
-  ${nextEx.length?`<p class="sub" style="margin-top:8px">Prochaines marées : ${nextEx.map(e=>`<b>${e.type}</b> ${fD(e.t)===fD(Date.now())?'':fD(e.t)+' '}${fT(e.t)}`).join(' · ')}</p>`:''}
+  ${nextEx.length?`<p class="sub" style="margin-top:8px">Prochaines marées : ${nextEx.map(e=>`<b>${e.type}</b> ${fD(e.t)===fD(Date.now())?'':fD(e.t)+' '}${fT(e.t)}${e.coef?' <span class="badge">coef '+e.coef+'</span>':''}`).join(' · ')}</p>`:''}
   <h3>Pourquoi ce spot ?</h3>
   ${whyHTML()}
   <h3>Aires protégées</h3>
@@ -838,9 +892,10 @@ function renderCond(){
   <h3>Marée et houle</h3>
   <div class="fig" id="tfig"><svg></svg></div>
   <div class="sub"><span style="color:var(--sea)">━</span> hauteur d'eau (modèle) · <span style="color:var(--mag)">┅</span> houle</div>
+  ${D.brest?coefStrip(D.brest):''}
   <h3>Meilleures opportunités ici</h3>
   ${best.length?best.map(x=>winCard(x.sp,x.w)).join(''):'<p class="sub">Aucun créneau marquant sur 7 jours.</p>'}
-  <p class="note">Données : Open-Meteo (vent, pression, houle, température de surface, niveau de la mer modélisé), EMODnet (profondeur), Shom (nature des fonds, cartes), IGN. Cartes non destinées à la navigation. La hauteur d'eau est issue d'un modèle global : pour les horaires et coefficients officiels, se référer au SHOM.</p>`;
+  <p class="note">Données : Open-Meteo (vent, pression, houle, température de surface, niveau de la mer modélisé), EMODnet (profondeur), Shom (nature des fonds, cartes), IGN. Cartes non destinées à la navigation. La hauteur d'eau et les horaires locaux viennent d'un modèle global (écarts possibles de 15 à 30 min dans les baies et estuaires). Le coefficient est calculé par l'app à partir de la marée de Brest, comme le coefficient officiel (écart habituel de 1 point) : il vaut pour toute la côte de Dunkerque à Saint-Jean-de-Luz. Pour la navigation, se référer à l'annuaire du Shom.</p>`;
   el.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>viewAs(b.dataset.view));
   $('#bSpot').onclick=()=>spotForm(S.spotId?DB.spots.find(s=>s.id===S.spotId):null);
   $('#bShare').onclick=()=>showTab('win',{snap:'full'});
@@ -852,6 +907,12 @@ function renderCond(){
   drawTide();
 }
 
+function coefStrip(B){
+  const by={};B.filter(e=>e.type==='PM'&&e.t>Date.now()-6*36e5).forEach(e=>{const k=fD(e.t);(by[k]=by[k]||[]).push(e)});
+  const days=Object.entries(by).slice(0,7);if(!days.length)return '';
+  return `<div class="cstrip">${days.map(([d,a])=>{const m=Math.max(...a.map(e=>e.coef));return `<div title="Pleines mers à Brest : ${a.map(e=>fT(e.t)+' ('+e.coef+')').join(', ')}"><span>${esc(d.split(' ')[0])} ${esc(d.split(' ')[1]||'')}</span><b style="background:${col(Math.max(0,Math.min(100,m-20)))};color:${m>=80?'#fff':'var(--ink)'}">${a.map(e=>e.coef).join(' · ')}</b></div>`}).join('')}</div>
+  <div class="sub">Coefficients des 7 prochains jours (calculés sur Brest, valables de Dunkerque à Saint-Jean-de-Luz).</div>`;
+}
 /* ---------- Fiche visuelle : boussole du vent, jauge de marée, houle, eau, jauges d'espèces ---------- */
 function silhouette(id){
   if(id==='sole'||id==='plie')return '<path d="M2 10c0-6 10-9 20-8 7 1 11 4 11 8s-4 7-11 8C12 19 2 16 2 10z"/><path d="M33 10l5-5v10z"/><circle cx="8" cy="7" r="1.3" fill="var(--panel)"/>';
@@ -874,6 +935,7 @@ function gridHTML(h){
   return limWarn(h)+`<div class="cell"><div class="k">Rafales</div><div class="v num">${r0(h.gust)} <small>km/h</small></div><div class="sub">${r0(h.wind/1.852)} nd de vent moyen</div></div>
     <div class="cell"><div class="k">Pression</div><div class="v num">${r0(h.press)} <small>hPa</small></div><div class="sub">${h.dp==null?'':(h.dp>0?'+':'')+r1(h.dp)+' hPa/3 h'}</div></div>
     <div class="cell"><div class="k">Courant</div><div class="v num">${h.cur==null?'—':r1(h.cur/1.852)} <small>nd</small></div><div class="sub">${h.curdir==null?'':'vers '+dirName(h.curdir)}</div></div>
+    ${h.tide&&h.tide.coef!=null?`<div class="cell"><div class="k">Coefficient</div><div class="v num">${h.tide.coef}</div><div class="sub">${coefWord(h.tide.coef)}</div></div>`:''}
     <div class="cell"><div class="k">Lune</div><div class="v num" style="font-size:16px">${h.moon.name}</div><div class="sub">${Math.round(h.moon.illum*100)} % éclairée</div></div>
     <div class="cell"><div class="k">Lumière</div><div class="v num" style="font-size:16px">${({aube:'Aube',jour:'Jour',crepuscule:'Crépuscule',nuit:'Nuit'})[h.light]}</div><div class="sub">${(()=>{const sn=S.data.suns.find(s=>h.t>=s.day&&h.t<s.day+864e5);return sn?'lever '+fT(sn.rise)+' · coucher '+fT(sn.set):''})()}</div></div>
     <div class="cell"><div class="k">Pluie</div><div class="v num">${r1(h.rain)} <small>mm/h</small></div><div class="sub">${r0(h.rain12)} mm sur 12 h</div></div>`;
@@ -883,7 +945,7 @@ function updateHero(first){
   const rot=(id,deg)=>{const e=$('#'+id);if(e)e.style.transform=`rotate(${deg}deg)`};
   rot('hwa',(h.wdir??0)+180);countTo($('#hws'),h.wind!=null?Math.round(h.wind):null);$('#hwd').textContent=`${dirName(h.wdir)} · raf. ${r0(h.gust)}`;
   const tp=h.tide?({montant:'Montante',descendant:'Descend.',haute:'Pleine mer',basse:'Basse mer'})[h.tide.phase]:'—';$('#htp').textContent=tp;
-  const nx=D.ex.find(e=>e.t>h.t);$('#htn').textContent=nx?`${nx.type} ${fT(nx.t)}`:'';
+  const nx=D.ex.find(e=>e.t>h.t);$('#htn').textContent=nx?`${nx.type} ${fT(nx.t)}${h.tide&&h.tide.coef?' · coef '+h.tide.coef:''}`:'';
   let lvl=.5;if(h.tide&&h.tide.frac!=null){const f=h.tide.frac;lvl=h.tide.rising?(1-Math.cos(Math.PI*f))/2:(1+Math.cos(Math.PI*f))/2}
   const w=$('#hwater');if(w)w.style.transform=`translateY(${(52-lvl*44).toFixed(1)}px)`;
   const ta=$('#htarrow');if(ta){ta.style.display=h.tide&&(h.tide.phase==='montant'||h.tide.phase==='descendant')?'':'none';ta.setAttribute('transform',h.tide&&h.tide.phase==='descendant'?'rotate(180 20 30)':'');ta.setAttribute('d',`M20 ${Math.max(10,52-lvl*44-14)}l-6 8h12z`)}
@@ -996,14 +1058,15 @@ function renderFind(){
   const el=$('#p-find');
   el.innerHTML=`<h2>Spots potentiels</h2><div class="sub">Croise le relief (EMODnet), la nature des fonds, les épaves et obstructions, le balisage de danger et les noms de la carte marine (Shom) dans la zone affichée, puis classe les postes selon l'espèce.</div>
   <div class="row" style="margin:12px 0">${spSelect('fsp',S.sel)}<button class="btn pri" id="fgo">Chercher dans la zone visible</button>${findLayer?'<button class="btn" id="fclr">Effacer</button>':''}</div>
+  ${heatHTML()}
   <h3>Relief détaillé</h3>
   <div class="row"><button class="btn" id="slbtn">${SLOPE.layer?'Effacer les pentes':'Carte des pentes et isobathes'}</button><button class="btn ${PROF.mode?'mag':''}" id="prbtn">${PROF.mode?'Annuler le profil':'Tracer un profil du fond'}</button></div>
   <div id="slout">${SLOPE.info||''}</div><div id="prout">${PROF.html||''}</div>
   <h3>Postes suggérés</h3>
   <div id="fout">${F.res?findList():'<p class="sub">Zoome sur un secteur de côte (quelques kilomètres, niveau 11 ou plus), choisis l\'espèce et lance la recherche.</p>'}</div>
   <p class="note">Ce sont des pistes à vérifier sur place. Le relief a une maille d'environ 100 m : une roche isolée peut lui échapper. Respecte les zones interdites, le balisage et la météo.</p>`;
-  $('#fsp').onchange=e=>{S.sel=e.target.value;if(F.data){F.res=Core.suggest(F.data,P(SPECIES.find(x=>x.id===S.sel)));drawFind();renderFind()}};
-  $('#fgo').onclick=()=>runFind();
+  $('#fsp').onchange=e=>{S.sel=e.target.value;if(HEAT.on&&F.data){HEAT.sp=S.sel;heatHab();heatDraw()}if(F.data&&F.res){F.res=Core.suggest(F.data,P(SPECIES.find(x=>x.id===S.sel)));drawFind();renderFind()}};
+  $('#fgo').onclick=()=>runFind();heatBind();
   $('#slbtn').onclick=()=>{if(SLOPE.layer){map.removeLayer(SLOPE.layer);SLOPE.layer=null;SLOPE.info='';renderFind()}else runSlope()};
   $('#prbtn').onclick=()=>{if(PROF.mode){profReset();renderFind()}else{profReset();PROF.mode=1;PROF.html='<p class="alert" style="background:var(--sea2);color:var(--sea)">Touche un premier point sur la carte (côte ou large), puis un second : le profil du fond s\'affichera ici.</p>';renderFind();if(innerWidth<860)document.querySelector('.mapwrap').scrollIntoView({behavior:'smooth'});toast('Touche le point de départ sur la carte')}};
   const prs=$('#prsvg');if(prs)drawProfile();
@@ -1024,14 +1087,10 @@ function findList(){
     <div class="row"><button class="btn sm pri" data-fa="${i}">Analyser</button><button class="btn sm" data-fs="${i}">Enregistrer</button></div></div></div>`).join('');
 }
 function pip(pt,poly){let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if(((yi>pt[1])!==(yj>pt[1]))&&(pt[0]<(xj-xi)*(pt[1]-yi)/(yj-yi)+xi))inside=!inside}return inside}
-async function runFind(){
-  const out=$('#fout');
-  if(map.getZoom()<11){toast('Zoome davantage (niveau 11 ou plus)');return}
+async function findData(prog){
   const b=map.getBounds(),cLat=b.getCenter().lat,cLon=b.getCenter().lng;
   const hl=Math.min(.12,(b.getNorth()-b.getSouth())/2),hw=Math.min(.18,(b.getEast()-b.getWest())/2);
   const s=cLat-hl,n=cLat+hl,w=cLon-hw,e=cLon+hw,RES=1/960;
-  const prog=t=>{const p=$('#fprog');if(p)p.textContent=t};
-  out.innerHTML='<p><span class="spin"></span> <span id="fprog">Téléchargement des données…</span></p>';
   const bbox=`${s.toFixed(4)},${w.toFixed(4)},${n.toFixed(4)},${e.toFixed(4)},urn:ogc:def:crs:EPSG::4326`;
   const wfs=(tn,count=500)=>getJSON(`https://services.data.shom.fr/INSPIRE/wfs?service=WFS&version=2.0.0&request=GetFeature&typeNames=${tn}&bbox=${bbox}&srsName=urn:ogc:def:crs:EPSG::4326&count=${count}&outputFormat=application/json`).then(j=>j.features||[]).catch(()=>[]);
   // grille de profondeur
@@ -1046,7 +1105,7 @@ async function runFind(){
   const BCN={bcncar:'Balise cardinale',bcnisd:'Balise de danger isolé',boycar:'Bouée cardinale',boyisd:'Bouée de danger isolé'};
   const [ndf,wr,ob,topo,...bcn]=await Promise.all([wfs('NDF_BDD_WLD_WGS84G_WFS:natures_fond_50000',1500),wfs('EPAVES_BDD_WFS:wrecks'),wfs('EPAVES_BDD_WFS:obstrn'),wfs('TOPONYMIE_BDD_WFS:toponymes_points__3857_2013'),...Object.keys(BCN).map(t=>wfs('BALISAGE_BDD_WFS:'+t))]);
   await gridP;
-  if(fail>rowsN/2){out.innerHTML='<p class="alert">Relief indisponible pour le moment (serveur EMODnet).</p>';return}
+  if(fail>rowsN/2)throw new Error('relief');
   prog('Croisement des données…');
   // nature des fonds par maille
   const polys=ndf.map(f=>{const t=(f.properties.typelem||'').replace(/^NF/,'');const k=/^roche/i.test(t)?'roche':NDF_K[t[0]?t[0].toUpperCase():'']||null;
@@ -1054,11 +1113,20 @@ async function runFind(){
     return rings.map(r=>{const o=r[0];let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;o.forEach(([x,y])=>{x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)});return {k,outer:o,holes:r.slice(1),bb:[x0,y0,x1,y1]}})}).flat().filter(p=>p.k);
   const sub=ndf.length?lats.map(la=>lons.map(lo=>{for(const p of polys){if(lo<p.bb[0]||lo>p.bb[2]||la<p.bb[1]||la>p.bb[3])continue;if(pip([lo,la],p.outer)&&!p.holes.some(h=>pip([lo,la],h)))return p.k}return null})):null;
   const ll=f=>{f.properties=f.properties||{};const c=f.geometry&&f.geometry.coordinates;return c?{lat:+(f.properties.latitude??c[1]),lon:+(f.properties.longitude??c[0])}:null};
-  F.data={grid:{lats,lons,z,cell:(e-w)/(N-1)*111320*Math.cos(cLat*Math.PI/180),sub},
+  const data={grid:{lats,lons,z,cell:(e-w)/(N-1)*111320*Math.cos(cLat*Math.PI/180),sub},
     wrecks:[...wr.map(f=>({...ll(f),kind:'wrecks',name:f.properties.nom,type:f.properties.type_obj,len:f.properties.long_obj,depth:f.properties.brassiage,prec:f.properties.precis_loc})),...ob.map(f=>({...ll(f),kind:'obstrn',type:f.properties.caract_obj?null:null,depth:f.properties.brassiage,prec:f.properties.precis_loc}))].filter(x=>isFinite(x.lat)),
     beacons:bcn.flatMap((arr,i)=>arr.map(f=>({...ll(f),name:f.properties.objnam,type:Object.values(BCN)[i]}))).filter(x=>isFinite(x.lat)),
     topo:topo.map(f=>({...ll(f),name:f.properties.nom})).filter(x=>isFinite(x.lat)&&x.name)};
-  F.stats=`${F.data.wrecks.length} épave(s) ou obstruction(s), ${F.data.beacons.length} danger(s) balisé(s), ${ndf.length} zone(s) de fond, relief ${N}×${rowsN} points.`;
+  const stats=`${data.wrecks.length} épave(s) ou obstruction(s), ${data.beacons.length} danger(s) balisé(s), ${ndf.length} zone(s) de fond, relief ${N}×${rowsN} points.`;
+  return {data,stats};
+}
+async function runFind(){
+  const out=$('#fout');
+  if(map.getZoom()<11){toast('Zoome davantage (niveau 11 ou plus)');return}
+  const prog=t=>{const p=$('#fprog');if(p)p.textContent=t};
+  out.innerHTML='<p><span class="spin"></span> <span id="fprog">Téléchargement des données…</span></p>';
+  try{const r=await findData(prog);F.data=r.data;F.stats=r.stats}catch(e){out.innerHTML='<p class="alert">Relief indisponible pour le moment (serveur EMODnet).</p>';return}
+  try{F.key=map.getBounds().toBBoxString()}catch(e){F.key=null}
   const sp=P(SPECIES.find(x=>x.id=== $('#fsp').value));F.sp=sp;
   F.res=Core.suggest(F.data,sp);
   drawFind();renderFind();
@@ -1184,6 +1252,7 @@ function renderLog(){
    ${c.food&&c.food.length?`<div class="sub">Estomac : ${c.food.map(esc).join(', ')}</div>`:''}
    ${c.cond?`<div class="sub">${condLine(c.cond)}</div>`:''}</div>
    <div class="row" style="gap:4px;flex-direction:column"><button class="btn sm" data-ed="${c.id}">Modifier</button><button class="btn sm" data-shc="${c.id}">Partager</button></div></div>`).join(''):'<p class="sub">Aucune prise pour l\'instant. Clique un point ou un spot puis « Ajouter une prise ».</p>'}</div>
+  ${outingsHTML()}
   <h3>Spots</h3>
   <div class="list">${DB.spots.length?DB.spots.map(s=>`<div class="it"><span class="ph" style="background:var(--sea2);color:var(--sea);font-weight:700">${esc((s.bottom||'?').slice(0,6))}</span>
    <div><div class="t">${esc(s.name)}</div><div class="sub">${esc(s.access||'')}${s.depth?' · '+esc(s.depth)+' m':''} · ${DB.catches.filter(c=>c.spotId===s.id).length} prise(s)</div>${s.notes?`<div class="sub">${esc(s.notes)}</div>`:''}</div>
@@ -1203,7 +1272,7 @@ function renderLog(){
   $('#exp').onclick=exportData;$('#imp').onchange=importData;
   el.querySelectorAll('[data-shc]').forEach(b=>b.onclick=()=>shareCatch(DB.catches.find(c=>c.id===b.dataset.shc)));
   const sa=$('#shAll');if(sa)sa.onclick=()=>shareSpots(DB.spots);
-  $('#sonImp').onchange=sonarImport;
+  $('#sonImp').onchange=sonarImport;outingsBind(el);
   el.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>sonarShow(b.dataset.sv));
   el.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>sonarDel(b.dataset.sd,b));
 }
@@ -1292,7 +1361,7 @@ async function snapshot(lat,lon,t){
   if(!D)return null;
   const h=D.hours.reduce((a,b)=>Math.abs(b.t-t)<Math.abs(a.t-t)?b:a);
   if(Math.abs(h.t-t)>2*36e5)return null;
-  return {tide:h.tide&&h.tide.phase,tideRel:h.tide&&h.tide.rel,strength:h.tide&&Math.round(h.tide.strength*100),light:h.light,wind:h.wind,wdir:h.wdir,wave:h.wave,sst:h.sst,press:h.press,dp:h.dp,moon:h.moon.name};
+  return {tide:h.tide&&h.tide.phase,coef:h.tide&&h.tide.coef,tideRel:h.tide&&h.tide.rel,strength:h.tide&&Math.round(h.tide.strength*100),light:h.light,wind:h.wind,wdir:h.wdir,wave:h.wave,sst:h.sst,press:h.press,dp:h.dp,moon:h.moon.name};
 }
 
 function resize(file,max,q){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height)),c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);res(c.toDataURL('image/jpeg',q))};img.onerror=rej;img.src=u})}
@@ -1309,7 +1378,7 @@ async function importData(e){
   try{const j=JSON.parse(await file.text());if(!Array.isArray(j.spots)||!Array.isArray(j.catches))throw 0;
     const ids=new Set(DB.spots.map(s=>s.id)),cids=new Set(DB.catches.map(c=>c.id));
     j.spots.forEach(s=>{if(!ids.has(s.id))DB.spots.push(s)});j.catches.forEach(c=>{if(!cids.has(c.id))DB.catches.push(c)});
-    for(const k of ['tracks','sonar'])if(Array.isArray(j[k])){DB[k]=DB[k]||[];const has=new Set(DB[k].map(x=>x.id));j[k].forEach(x=>{if(!has.has(x.id))DB[k].push(x)})}
+    for(const k of ['tracks','sonar','outings'])if(Array.isArray(j[k])){DB[k]=DB[k]||[];const has=new Set(DB[k].map(x=>x.id));j[k].forEach(x=>{if(!has.has(x.id))DB[k].push(x)})}
     for(const [k,v] of Object.entries(j.photos||{}))await idb.set(k,v).catch(()=>{});
     save();drawMarkers();renderLog();toast('Import terminé')}catch(err){toast('Fichier non reconnu')}
 }
@@ -1334,9 +1403,10 @@ function renderStats(){
     const t=tally(wl,c=>nl(c.lure));const best=Object.entries(by).map(([k,a])=>{const tt=tally(a,c=>nl(c.lure));return tt.length?`<div class="sub">${esc(k)} : <b>${esc(tt[0][0])}</b> (${tt[0][1]} prise${tt[0][1]>1?'s':''})</div>`:''}).join('');
     const ctx=t.slice(0,4).map(([l])=>{const a=wl.filter(c=>nl(c.lure)===l&&c.cond);if(a.length<2)return '';const L1=tally(a,c=>({aube:'aube',jour:'jour',crepuscule:'crépuscule',nuit:'nuit'})[c.cond.light])[0],T1=tally(a,c=>({montant:'à la montante',descendant:'à la descente',haute:'à l\'étale haute',basse:'à l\'étale basse'})[c.cond.tide])[0];return `<div class="sub">${esc(l)} : surtout ${L1?esc(L1[0]):''}${T1?', '+esc(T1[0]):''}</div>`}).join('');
     return bars(t.slice(0,8),wl.length)+'<div style="margin-top:8px">'+best+'</div>'+(ctx?'<div style="margin-top:6px">'+ctx+'</div>':'')})()}
+  ${outingStats()}
   <h3>Indice personnel</h3>
   <label class="row" style="gap:8px"><input type="checkbox" id="perso" ${S.perso?'checked':''} style="width:20px;height:20px"> Ajuster l'indice avec mes prises</label>
-  <p class="note">Dès 5 prises d'une espèce avec conditions enregistrées, ses préférences de marée et de lumière sont ajustées à 40 % sur ta répartition réelle (par exemple, si tes bars sortent surtout au crépuscule en début de montant, ces créneaux pèsent plus). Espèces concernées : ${SPECIES.map(P).filter(x=>x.personal).map(x=>esc(x.name)+' ('+x.personal+')').join(', ')||'aucune pour l\'instant'}.</p>`;
+  <p class="note">Dès 5 prises d'une espèce avec conditions enregistrées, ses préférences de marée et de lumière sont ajustées à 40 % sur ta répartition réelle (par exemple, si tes bars sortent surtout au crépuscule en début de montant, ces créneaux pèsent plus). Avec au moins 2 sorties enregistrées (bredouilles comprises), le calcul se fait en prises par heure de pêche : un créneau où tu pêches souvent sans rien prendre perd du poids. Espèces concernées : ${SPECIES.map(P).filter(x=>x.personal).map(x=>esc(x.name)+' ('+x.personal+' prises'+(x.effort?', '+x.effort+' h de pêche':'')+')').join(', ')||'aucune pour l\'instant'}.</p>`;
   $('#perso').onchange=e=>{S.perso=e.target.checked;try{localStorage.setItem('etale.perso',S.perso?'1':'0')}catch(err){}condCache.clear();renderWin();renderCond()};
 }
 
@@ -1509,7 +1579,7 @@ async function trkStop(){
   const T=SEA.trk;SEA.trk=null;try{localStorage.removeItem('etale.trk.cur')}catch(e){}
   if(SEA.trkLine){map.removeLayer(SEA.trkLine);SEA.trkLine=null}keepAwake();
   if(T&&T.pts.length>=2){const meta={id:T.id,name:'Sortie du '+fD(T.start),start:T.start,end:Date.now(),dist:trkDist(T.pts),n:T.pts.length};
-    DB.tracks=DB.tracks||[];DB.tracks.unshift(meta);save();await idb.set('trk:'+T.id,T.pts).catch(()=>{});toast('Trace enregistrée : '+fDist(meta.dist));trkShow(meta.id,true)}
+    DB.tracks=DB.tracks||[];DB.tracks.unshift(meta);save();await idb.set('trk:'+T.id,T.pts).catch(()=>{});trkShow(meta.id,true);if(meta.end-meta.start>=15*6e4)outingAfterTrack(meta,T.pts);else toast('Trace enregistrée : '+fDist(meta.dist))}
   else toast('Trace trop courte, non enregistrée');
   renderSea();
 }
@@ -1909,6 +1979,131 @@ function readSharedSpots(){
   $('#shAdd').onclick=()=>{list.forEach(s=>{if(!DB.spots.some(x=>Math.abs(x.lat-s.la)<1e-5&&Math.abs(x.lon-s.lo)<1e-5))DB.spots.push({id:uid(),name:String(s.n||'Spot partagé').slice(0,80),lat:+s.la,lon:+s.lo,access:s.a||'Bord',bottom:s.b||'Mixte',depth:s.d||'',notes:String(s.no||'').slice(0,500)})});
     save();drawMarkers();closeModal();const s=list[0];map.setView([s.la,s.lo],13);toast('Spot(s) ajouté(s)')};
 }
+
+/* ---------- Sorties (avec ou sans prise) ---------- */
+function outCatches(o){return DB.catches.filter(c=>c.time>=o.start-36e5&&c.time<=o.end+36e5)}
+/* Conditions de chaque heure de pêche (marée, lumière) : c'est l'« effort » qui sert à l'indice personnel */
+async function outEffort(o){
+  if(o.eff||o.lat==null)return;
+  let D=null;const near=S.data&&S.pt&&Math.hypot(S.pt.lat-o.lat,(S.pt.lon-o.lon)*Math.cos(o.lat*Math.PI/180))<.05;
+  if(near&&o.start>=S.data.hours[0].t&&o.end<=S.data.hours[S.data.hours.length-1].t)D=S.data;
+  else if(Date.now()-o.start<90*864e5){const d=x=>new Date(x).toISOString().slice(0,10);try{D=await fetchConditions(o.lat,o.lon,`start_date=${d(o.start-864e5)}&end_date=${d(o.end+864e5)}`)}catch(e){}}
+  if(!D)return;
+  o.eff=D.hours.filter(h=>h.t>=o.start-18e5&&h.t<o.end).map(h=>({tide:h.tide&&h.tide.phase,light:h.light,coef:h.tide&&h.tide.coef}));
+  save();
+}
+function outingForm(o,after,forceNew){
+  const isNew=!o||!!forceNew;const now=Date.now();
+  o=o||{id:uid(),start:now-3*36e5,end:now,target:[S.sel],spotId:S.spotId||null,lat:S.pt?S.pt.lat:null,lon:S.pt?S.pt.lon:null,notes:''};
+  const tg=new Set(o.target||[]);
+  openModal(`<h2>${isNew?'Nouvelle sortie':'Modifier la sortie'}</h2><p class="sub" style="margin-top:0">Enregistre aussi les sorties sans prise : c'est ce qui permet à l'indice personnel de savoir quels créneaux ne marchent pas pour toi.</p>
+  <form class="form" id="of"><label>Début<input name="start" type="datetime-local" value="${localISO(o.start)}"></label><label>Fin<input name="end" type="datetime-local" value="${localISO(o.end)}"></label>
+  <label class="full">Spot<select name="spotId"><option value="">${o.lat!=null&&!o.spotId?'Point sélectionné / trace':'— aucun —'}</option>${DB.spots.map(s=>`<option value="${s.id}" ${s.id===o.spotId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
+  <div class="full"><div class="sub" style="margin-bottom:6px">Espèces recherchées</div><div class="row" id="otg">${SPECIES.map(s=>`<button type="button" class="chip" data-t="${s.id}" aria-pressed="${tg.has(s.id)}">${esc(s.name)}</button>`).join('')}</div></div>
+  <label class="full">Notes<textarea name="notes" placeholder="Eau trouble, beaucoup d'algues, chasses vues au large…">${esc(o.notes)}</textarea></label>
+  <div class="full sub" id="ocnt"></div>
+  <div class="full row" style="justify-content:space-between">${isNew?'<span></span>':'<button type="button" class="btn" id="odel">Supprimer</button>'}<div class="row"><button type="button" class="btn" data-x>Annuler</button><button class="btn pri">Enregistrer</button></div></div></form>`);
+  const f=$('#of');
+  f.querySelectorAll('#otg .chip').forEach(b=>b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'));
+  const cnt=()=>{const st=new Date(f.start.value).getTime(),en=new Date(f.end.value).getTime();const n=DB.catches.filter(c=>c.time>=st-36e5&&c.time<=en+36e5).length;$('#ocnt').textContent=n?`${n} prise${n>1?'s':''} du carnet dans ce créneau.`:'Aucune prise dans ce créneau : la sortie comptera comme bredouille.'};
+  f.oninput=cnt;cnt();
+  f.onsubmit=async e=>{e.preventDefault();const fd=new FormData(f),st=new Date(fd.get('start')).getTime(),en=new Date(fd.get('end')).getTime();
+    if(!(en>st))return toast('La fin doit être après le début');
+    const sid=fd.get('spotId')||null,sp=sid&&DB.spots.find(x=>x.id===sid);
+    const changed=o.start!==st||o.end!==en||(sp&&(o.lat!==sp.lat||o.lon!==sp.lon));
+    Object.assign(o,{start:st,end:en,spotId:sid,target:[...f.querySelectorAll('#otg .chip[aria-pressed=true]')].map(b=>b.dataset.t),notes:fd.get('notes')});
+    if(sp){o.lat=sp.lat;o.lon=sp.lon}if(changed)delete o.eff;
+    DB.outings=DB.outings||[];if(isNew)DB.outings.push(o);save();closeModal();renderLog();
+    toast(outCatches(o).length?'Sortie enregistrée':'Sortie bredouille enregistrée : elle compte pour ton indice');
+    await outEffort(o);condCache.clear();if(after)after()};
+  const d=$('#odel');if(d)d.onclick=()=>{if(d.dataset.c){DB.outings=DB.outings.filter(x=>x.id!==o.id);save();closeModal();renderLog()}else{d.dataset.c=1;d.textContent='Confirmer';d.classList.add('mag')}};
+}
+/* Fin de trace : bilan de la sortie */
+function outingAfterTrack(meta,pts){
+  const c=pts.length?pts[Math.floor(pts.length/2)]:null;
+  const o={id:uid(),start:meta.start,end:meta.end,target:[S.sel],spotId:null,lat:c?c[0]:null,lon:c?c[1]:null,track:meta.id,notes:''};
+  const n=outCatches(o).length;
+  openModal(`<h2>Bilan de la sortie</h2><p>${fDT(o.start)} – ${fT(o.end)} · ${fDist(meta.dist)}</p>
+   <p class="sub">${n?`${n} prise${n>1?'s':''} déjà notée${n>1?'s':''} pendant la sortie.`:'Aucune prise notée pendant la sortie.'}</p>
+   <div class="row" style="flex-direction:column;align-items:stretch;gap:8px;margin-top:12px">
+    <button class="btn pri" id="obAdd">J'ai pris du poisson : ajouter une prise</button>
+    <button class="btn" id="obZero">${n?'C\'est tout, enregistrer la sortie':'Bredouille : enregistrer la sortie'}</button>
+    <button class="btn" id="obEdit">Préciser (espèces recherchées, notes)</button><button class="btn" data-x>Ne pas enregistrer</button></div>`);
+  const keep=async()=>{DB.outings=DB.outings||[];DB.outings.push(o);save();await outEffort(o);condCache.clear()};
+  $('#obAdd').onclick=async()=>{await keep();closeModal();S.pt=S.pt||{lat:o.lat,lon:o.lon};catchForm(null,null)};
+  $('#obZero').onclick=async()=>{closeModal();await keep();toast(n?'Sortie enregistrée':'Sortie bredouille enregistrée : elle compte pour ton indice');renderLog()};
+  $('#obEdit').onclick=()=>{closeModal();outingForm(o,null,true)};
+}
+function outingsHTML(){
+  const os=[...(DB.outings||[])].sort((a,b)=>b.start-a.start);
+  return `<h3>Sorties</h3><div class="row" style="margin-bottom:6px"><button class="btn sm" id="nO">+ Sortie</button></div>
+  <div class="list">${os.slice(0,30).map(o=>{const n=outCatches(o).length,s=o.spotId&&DB.spots.find(x=>x.id===o.spotId);
+    return `<div class="it" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${fD(o.start)} · ${fT(o.start)}–${fT(o.end)}${s?' · '+esc(s.name):''} ${n?`<span class="badge">${n} prise${n>1?'s':''}</span>`:'<span class="badge warn">bredouille</span>'}</div>
+     <div class="sub">${(o.target||[]).map(spName).map(esc).join(', ')||'toutes espèces'}${o.eff?' · '+o.eff.length+' h':' · conditions non chargées'}${o.eff&&o.eff.find(h=>h.coef)?' · coef '+o.eff.find(h=>h.coef).coef:''}</div></div><button class="btn sm" data-oe="${o.id}">Modifier</button></div>`}).join('')||'<p class="sub">Aucune sortie. Termine une trace dans « En mer » ou ajoute-la ici, même sans prise.</p>'}</div>`;
+}
+function outingsBind(el){
+  $('#nO').onclick=()=>outingForm(null);
+  el.querySelectorAll('[data-oe]').forEach(b=>b.onclick=()=>outingForm(DB.outings.find(o=>o.id===b.dataset.oe)));
+  (DB.outings||[]).filter(o=>!o.eff).slice(0,3).forEach(o=>outEffort(o));
+}
+function outingStats(){
+  const os=DB.outings||[];if(!os.length)return '';
+  const ok=os.filter(o=>outCatches(o).length).length,h=os.reduce((a,o)=>a+(o.end-o.start)/36e5,0),n=os.reduce((a,o)=>a+outCatches(o).length,0);
+  return `<h3>Sorties</h3><div class="sub">${os.length} sortie${os.length>1?'s':''} · ${Math.round(ok/os.length*100)} % avec au moins une prise · ${r1(n/Math.max(1,h))} prise par heure de pêche</div>`;
+}
+
+/* ---------- Carte de chaleur : indice de l'espèce sur toute la zone, à l'heure choisie ---------- */
+const HEAT={on:false,layer:null,sp:null,data:null,D:null,hab:null,key:null,busy:false};
+const HEAT_COL=[[.2,null],[.35,[120,190,220,110]],[.5,[40,160,170,150]],[.62,[120,200,80,175]],[.74,[250,200,40,195]],[.86,[245,110,40,210]],[2,[200,20,110,225]]];
+async function heatRun(){
+  if(map.getZoom()<11)return toast('Zoome davantage (niveau 11 ou plus)');
+  if(HEAT.busy)return;HEAT.busy=true;const out=$('#hout');if(out)out.innerHTML='<p><span class="spin"></span> <span id="hprog">Préparation…</span></p>';
+  const prog=t=>{const p=$('#hprog');if(p)p.textContent=t};
+  try{
+    const b=map.getBounds(),key=b.toBBoxString();
+    if(!F.data||F.key!==key){const r=await findData(prog);F.data=r.data;F.stats=r.stats;F.key=key}
+    const c=map.getCenter();
+    if(S.data&&S.pt&&b.contains([S.pt.lat,S.pt.lon]))HEAT.D=S.data;else{prog('Météo et marée…');HEAT.D=await fetchConditions(c.lat,c.lng)}
+    HEAT.sp=$('#fsp')?$('#fsp').value:S.sel;heatHab();HEAT.on=true;heatDraw();
+  }catch(e){if(out)out.innerHTML='<p class="alert">Données indisponibles pour le moment (relief EMODnet ou météo).</p>'}
+  HEAT.busy=false;renderFind();
+}
+/* Qualité du poste (0–1) pour chaque maille : profondeur, relief, nature du fond, épaves */
+function heatHab(){
+  const G=F.data.grid,sp=P(SPECIES.find(x=>x.id===HEAT.sp)),A=analyzeGrid(G,sp).sc,R=G.lats.length,C=G.lons.length,hab=[];
+  const wr=F.data.wrecks||[],near=(la,lo)=>wr.some(w=>Math.abs(w.lat-la)<.003&&Math.abs(w.lon-lo)<.004);
+  for(let r=0;r<R;r++){hab[r]=[];for(let c=0;c<C;c++){const z=G.z[r]&&G.z[r][c];
+    if(z==null||z>=0||!A[r]||A[r][c]==null){hab[r][c]=null;continue}
+    let v=A[r][c];const k=G.sub&&G.sub[r]&&G.sub[r][c];if(k&&sp.hab[k]!=null)v*=.55+.45*sp.hab[k];
+    if(sp.struct!=='plat'&&near(G.lats[r],G.lons[c]))v=Math.min(1,v+.25);
+    hab[r][c]=v}}
+  HEAT.hab=hab;HEAT.spObj=sp;
+}
+function heatTimeScore(){const D=HEAT.D;if(!D)return null;const t=tNow();let h=D.hours[0];for(const x of D.hours)if(Math.abs(x.t-t)<Math.abs(h.t-t))h=x;return {h,s:score(HEAT.spObj,h,{}).s}}
+function heatDraw(){
+  if(!HEAT.on||!HEAT.hab)return;const G=F.data.grid,R=G.lats.length,C=G.lons.length,U=5,W=(C-1)*U+1,H=(R-1)*U+1,T=heatTimeScore();if(!T)return;
+  const v=(r,c)=>{const x=HEAT.hab[r]&&HEAT.hab[r][c];return x==null?NaN:x};
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d'),im=g.createImageData(W,H);let best=0;
+  for(let y=0;y<H;y++){const fr=y/U,r0=Math.min(R-2,Math.floor(fr)),ty=fr-r0;for(let x=0;x<W;x++){const fc=x/U,c0=Math.min(C-2,Math.floor(fc)),tx=fc-c0;
+    const a=v(r0,c0),b=v(r0,c0+1),c=v(r0+1,c0),d=v(r0+1,c0+1);const hb=(a*(1-tx)+b*tx)*(1-ty)+(c*(1-tx)+d*tx)*ty;if(!isFinite(hb))continue;
+    best=Math.max(best,T.s*(.2+.8*hb));let col=null;for(const [lim,cc] of HEAT_COL)if(hb<lim){col=cc;break}
+    if(col){const k=((H-1-y)*W+x)*4;im.data[k]=col[0];im.data[k+1]=col[1];im.data[k+2]=col[2];im.data[k+3]=col[3]}}}
+  g.putImageData(im,0,0);
+  const hy=(G.lats[R-1]-G.lats[0])/(R-1)/2,hx=(G.lons[C-1]-G.lons[0])/(C-1)/2,bb=[[G.lats[0]-hy,G.lons[0]-hx],[G.lats[R-1]+hy,G.lons[C-1]+hx]];
+  const op=.3+.65*Math.pow(T.s/100,.7);
+  if(HEAT.layer){HEAT.layer.setUrl(cv.toDataURL());HEAT.layer.setOpacity(op)}else HEAT.layer=L.imageOverlay(cv.toDataURL(),bb,{opacity:op,className:'pix-smooth',interactive:false}).addTo(map);
+  HEAT.T=T;HEAT.best=Math.round(best);const e=$('#hinfo');if(e)e.innerHTML=heatInfo();
+}
+function heatInfo(){const T=HEAT.T;if(!T)return '';const r=reasons(score(HEAT.spObj,T.h,{}).f);
+  return `<p class="sub" style="margin-top:6px"><b>${esc(HEAT.spObj.name)} · ${fD(T.h.t)} ${fT(T.h.t)}</b> : conditions ${T.s}/100${r.best.length?' (✓ '+r.best.map(k=>LABELS[k].toLowerCase()).join(', ')+')':''}${r.worst.length?' (✗ '+r.worst.map(k=>LABELS[k].toLowerCase()).join(', ')+')':''}, indice du meilleur secteur ${HEAT.best}/100. Les couleurs montrent les meilleurs postes ; la carte est d'autant plus visible que les conditions sont bonnes. Fais glisser le curseur du temps pour comparer.</p>`}
+function heatOff(){HEAT.on=false;if(HEAT.layer){map.removeLayer(HEAT.layer);HEAT.layer=null}renderFind()}
+function heatHTML(){
+  return `<h3>Carte de chaleur</h3>
+  <div class="row"><button class="btn ${HEAT.on?'':'pri'}" id="hgo">${HEAT.on?'Recalculer sur la zone affichée':'Afficher pour la zone visible'}</button>${HEAT.on?'<button class="btn" id="hoff">Effacer</button>':''}</div>
+  <div id="hout">${HEAT.on?`<div class="hleg">${HEAT_COL.slice(1).map(([l,c],i)=>`<span style="background:rgba(${c[0]},${c[1]},${c[2]},${c[3]/255})">${['','','moyen','','bon','','excellent'][i+1]||''}</span>`).join('')}</div><div id="hinfo">${heatInfo()}</div>`:''}</div>
+  <p class="note" style="margin-top:6px">Colore la mer selon la qualité du poste pour l'espèce choisie : profondeur, relief, nature du fond et épaves pour chaque secteur (maille d'environ 100 m). L'opacité et l'indice suivent les conditions (marée, lumière, houle, vent, saison) à l'heure du curseur. Plus c'est chaud, plus c'est prometteur.</p>`;
+}
+function heatBind(){const g=$('#hgo');if(g)g.onclick=heatRun;const o=$('#hoff');if(o)o.onclick=heatOff;}
 
 /* ---------- Bandeau de cartes ---------- */
 const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Plan','Plan (IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],

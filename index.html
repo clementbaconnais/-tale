@@ -1446,12 +1446,12 @@ const LAYER_INFO={'Carte marine (Shom-IGN)':'Carte marine','Photo aérienne (IGN
 function showLayers(){
   const c=map.getCenter(),z=Math.max(9,Math.min(14,map.getZoom())),[x,y]=(()=>{const n=2**z,r=c.lat*Math.PI/180;return [Math.floor((c.lng+180)/360*n),Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)]})();
   const baseImg=tileURL(bases['Carte marine (Shom-IGN)'],x,y,z);
-  const card=(k,isBase)=>{const on=map.hasLayer(isBase?bases[k]:overlays[k]);const u=tileURL(isBase?bases[k]:overlays[k],x,y,z);
+  const card=(k,isBase)=>{const on=isBase&&BASE.auto?k===BASE.user:map.hasLayer(isBase?bases[k]:overlays[k]);const u=tileURL(isBase?bases[k]:overlays[k],x,y,z);
     return `<button class="lcard" data-lk="${esc(k)}" data-base="${isBase?1:0}" aria-pressed="${on}"><div class="lthumb">${!isBase&&baseImg?`<img src="${esc(baseImg)}" alt="" loading="lazy" style="opacity:.55">`:''}${u?`<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">`:''}<span class="chk">✓</span></div>${esc(LAYER_INFO[k]||k)}</button>`};
   openModal(`<div class="row" style="justify-content:space-between"><h2>Couches</h2><button class="btn sm" data-x>Fermer</button></div>
    <div class="lsec">Fond de carte</div><div class="lgrid">${Object.keys(bases).map(k=>card(k,true)).join('')}</div>
    <div class="lsec">Informations à superposer</div><div class="lgrid">${Object.keys(overlays).filter(k=>!/^Mes /.test(k)).map(k=>card(k,false)).join('')}</div>
-   <p class="note">Les vignettes montrent la zone affichée. Touche « Légende » sur la carte pour comprendre les couleurs et symboles.</p>`);
+   ${BASE.auto?'<p class="alert" style="background:var(--sea2);color:var(--sea)">Photo aérienne choisie : la carte marine est affichée automatiquement au large, la photo revient près de la côte.</p>':''}<p class="note">Les vignettes montrent la zone affichée. Touche « Légende » sur la carte pour comprendre les couleurs et symboles.</p>`);
   $('#mcard').dataset.lay='1';
   $('#mcard').querySelectorAll('[data-lk]').forEach(b=>b.onclick=()=>{const k=b.dataset.lk;b.dataset.base==='1'?setBase(k):toggleOv(k)});
 }
@@ -1522,7 +1522,22 @@ function showLegend(){
   $('#mcard').dataset.leg='1';
   $('#mcard').querySelectorAll('img[data-leg]').forEach(async im=>{const L0=LEGENDS[im.dataset.leg];const u=L0.img||await shomLegend(L0.shom);if(!u)return;im.onload=()=>{if(im.naturalWidth>4)im.style.display='block'};im.onerror=()=>im.remove();im.src=u});
 }
-function setBase(n){Object.entries(bases).forEach(([k,l])=>{if(k!==n&&map.hasLayer(l))map.removeLayer(l)});if(!map.hasLayer(bases[n]))bases[n].addTo(map);renderBar()}
+function setBase(n,auto){if(!auto){BASE.user=n;BASE.auto=false}Object.entries(bases).forEach(([k,l])=>{if(k!==n&&map.hasLayer(l))map.removeLayer(l)});if(!map.hasLayer(bases[n]))bases[n].addTo(map);renderBar();if(!auto)setTimeout(checkOffshore,300)}
+/* Photo aérienne : au large (aucune terre ni petit fond dans la vue), bascule automatique sur la carte marine, et retour près de la côte */
+const BASE={user:'Carte marine (Shom-IGN)',auto:false,t:null,seq:0};
+async function checkOffshore(){
+  if(BASE.user!=='Photo aérienne (IGN)')return;
+  const PH='Photo aérienne (IGN)',MA='Carte marine (Shom-IGN)';
+  if(map.getZoom()<11){if(BASE.auto){BASE.auto=false;setBase(PH,true)}return}
+  const id=++BASE.seq,b=map.getBounds(),line=(a,c)=>getJSON(`https://rest.emodnet-bathymetry.eu/depth_profile?geom=LINESTRING(${a.lng.toFixed(5)}%20${a.lat.toFixed(5)},${c.lng.toFixed(5)}%20${c.lat.toFixed(5)})`).catch(()=>null);
+  const [d1,d2]=await Promise.all([line(b.getSouthWest(),b.getNorthEast()),line(b.getNorthWest(),b.getSouthEast())]);
+  if(id!==BASE.seq||BASE.user!==PH||!d1||!d2)return;
+  const vals=[...d1,...d2].map(Number).filter(v=>!isNaN(v));if(!vals.length)return;
+  const offshore=vals.every(v=>v<=-3);
+  if(offshore&&!BASE.auto){BASE.auto=true;setBase(MA,true);toast('Au large : carte marine affichée (pas de photo nette en pleine mer)')}
+  else if(!offshore&&BASE.auto){BASE.auto=false;setBase(PH,true);toast('Près de la côte : retour à la photo aérienne')}
+}
+map.on('moveend',()=>{clearTimeout(BASE.t);BASE.t=setTimeout(checkOffshore,700)});
 function toggleOv(n,on){const l=overlays[n],has=map.hasLayer(l);if(on===undefined)on=!has;if(on&&!has)l.addTo(map);if(!on&&has)map.removeLayer(l);renderBar()}
 map.on('baselayerchange overlayadd overlayremove',renderBar);
 L.DomEvent.disableClickPropagation($('#mapbar'));L.DomEvent.disableScrollPropagation($('#mapbar'));L.DomEvent.disableClickPropagation($('#locbtn'));

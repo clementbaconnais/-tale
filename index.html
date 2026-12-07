@@ -165,6 +165,10 @@ main{position:fixed;inset:0;display:block;height:auto}
 .leaflet-control-scale{margin-bottom:4px!important}
 aside#sheet{position:fixed;left:0;right:0;bottom:var(--navh);top:calc(env(safe-area-inset-top) + 64px);background:var(--panel);border:0;border-radius:22px 22px 0 0;box-shadow:0 -8px 30px #0003;z-index:1100;display:flex;flex-direction:column;overflow:visible;transform:translateY(calc(100% - var(--peek)));transition:transform .38s var(--ease);will-change:transform}
 aside#sheet.dragging{transition:none}
+.leaflet-tile-pane{isolation:isolate}.coastchart{mix-blend-mode:multiply}
+aside#sheet:not([data-snap=full]) .panes{overflow:hidden;touch-action:none}
+aside#sheet[data-snap=full] .panes{touch-action:pan-y}
+.grab{padding:12px 0 8px}
 .grab{flex:none;padding:9px 0 5px;cursor:grab;touch-action:none}
 .grab span{display:block;width:44px;height:5px;border-radius:3px;background:var(--line);margin:0 auto}
 .panes{flex:1;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -620,7 +624,7 @@ const SHOMW=(l,max,o={})=>L.tileLayer(`https://services.data.shom.fr/INSPIRE/wmt
 const IGNW=(l,tms,min,max,fmt,o={})=>L.tileLayer(`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${l}&STYLE=normal&TILEMATRIXSET=${tms}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=${fmt}`,{minNativeZoom:min,maxNativeZoom:max,maxZoom:19,...o});
 const carto=()=>L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'});
 const bases={
- 'Carte marine (Shom-IGN)':L.layerGroup([carto(),IGNW('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS','PM_6_16',6,16,'image/png',{attribution:'© Shom-IGN, non destiné à la navigation'})]),
+ 'Carte marine (Shom-IGN)':L.layerGroup([carto(),IGNW('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS','PM_6_16',6,16,'image/png',{attribution:'© Shom-IGN, non destiné à la navigation',className:'coastchart'})]),
  'Photo aérienne (IGN)':L.layerGroup([L.tileLayer(esri('World_Imagery'),{maxNativeZoom:9,maxZoom:19}),L.tileLayer(esri('World_Imagery')+'?blankTile=false',{maxZoom:19,attribution:'Esri, Maxar'}),IGNW('HR.ORTHOIMAGERY.ORTHOPHOTOS','PM_6_19',6,19,'image/jpeg',{attribution:'© IGN'})])
 };
 const wms=(url,layers,o={})=>L.tileLayer.wms(url,{layers,format:'image/png',transparent:true,version:'1.1.1',...o});
@@ -717,28 +721,37 @@ function showTab(p,opt={}){
   const sn=$('#subnav');if(SUB[g]){sn.classList.add('on');sn.innerHTML=SUB[g].map(([k,l])=>`<button data-sp2="${k}" aria-pressed="${k===p}">${l}</button>`).join('');sn.querySelectorAll('[data-sp2]').forEach(b=>b.onclick=()=>showTab(b.dataset.sp2))}else{sn.classList.remove('on');sn.innerHTML=''}
   $('#panes').scrollTop=0;
   if(p==='stats')renderStats();if(p==='log')renderLog();if(p==='plan')renderPlan();if(p==='find')renderFind();if(p==='win')renderWin();
-  if(opt.snap)setSnap(opt.snap);else if(SHEET.snap==='peek'&&p!=='cond')setSnap('half');
+  if(opt.snap)setSnap(opt.snap);else if((SHEET.snap==='peek'||SHEET.snap==='mini')&&p!=='cond')setSnap('half');
 }
 document.querySelectorAll('#bnav button').forEach(b=>b.onclick=()=>{const g=b.dataset.g,cur=GROUP[NAV.tab]===g;
-  if(cur){setSnap(SHEET.snap==='peek'?'half':SHEET.snap==='half'?'full':'peek');return}
+  if(cur){setSnap(SHEET.snap==='mini'||SHEET.snap==='peek'?'half':SHEET.snap==='half'?'full':'peek');return}
   showTab(NAV.last[g],{snap:SHEET.snap==='peek'?(g==='spot'?'peek':'half'):SHEET.snap})});
 const SHEET={snap:'peek',y:0};
 function sheetH(){return $('#sheet').getBoundingClientRect().height}
-function snapY(n){const H=sheetH(),peek=Math.min(318,H*.52);return n==='full'?0:n==='half'?Math.max(0,H-Math.round(innerHeight*.5)):H-peek}
+function snapY(n){const H=sheetH(),peek=Math.min(318,H*.52);return n==='full'?0:n==='half'?Math.max(0,H-Math.round(innerHeight*.5)):n==='mini'?H-Math.min(150,H*.3):H-peek}
 function setSnap(n){if(innerWidth>=900){SHEET.snap='full';return}SHEET.snap=n;$('#sheet').dataset.snap=n;const y=snapY(n);SHEET.y=y;const el=$('#sheet');el.style.transform=`translateY(${y}px)`;
   document.documentElement.style.setProperty('--sheetvis',Math.max(0,sheetH()-y)+'px');}
-(()=>{const el=$('#sheet');let y0=null,start=0,t0=0,moved=false;
-  const down=e=>{if(innerWidth>=900)return;const fromPanes=e.target.closest('.panes');if(fromPanes&&($('#panes').scrollTop>0||SHEET.snap==='full'))return;
-    if(e.target.closest('input,select,textarea,button,a,.gauges,.heat,.lgrid'))return;y0=e.clientY;start=SHEET.y;t0=Date.now();moved=false};
-  const move=e=>{if(y0==null)return;const dy=e.clientY-y0;if(!moved&&Math.abs(dy)<6)return;if(!moved){moved=true;el.classList.add('dragging')}
-    const y=Math.max(0,Math.min(snapY('peek')+40,start+dy));el.style.transform=`translateY(${y}px)`;SHEET.y=y;e.preventDefault()};
-  const up=e=>{if(y0==null)return;el.classList.remove('dragging');const dy=e.clientY-y0,v=dy/Math.max(1,Date.now()-t0);y0=null;if(!moved)return;
-    const cand=['full','half','peek'].map(n=>[n,snapY(n)]);let best;
-    if(Math.abs(v)>.5){const order=['full','half','peek'],i=order.indexOf(SHEET.snap);best=v<0?order[Math.max(0,i-1)]:order[Math.min(2,i+1)]}
-    else best=cand.sort((a,b)=>Math.abs(a[1]-SHEET.y)-Math.abs(b[1]-SHEET.y))[0][0];
-    setSnap(best)};
-  el.addEventListener('pointerdown',down);addEventListener('pointermove',move,{passive:false});addEventListener('pointerup',up);addEventListener('pointercancel',up);
-  $('#grab').onclick=()=>setSnap(SHEET.snap==='peek'?'half':SHEET.snap==='half'?'full':'peek');
+(()=>{const el=$('#sheet'),panes=$('#panes'),ORDER=['full','half','peek','mini'];let y0=null,start=0,t0=0,moved=false,lastY=0;
+  const can=(target,dy)=>{if(innerWidth>=900)return false;if(target.closest('input,select,textarea,.gauges,.heat,.lgrid,.mx'))return false;
+    if(target.closest('.panes')&&SHEET.snap==='full'){if(panes.scrollTop>0)return false;if(dy!=null&&dy<0)return false}return true};
+  const begin=(y,target)=>{y0=y;lastY=y;start=SHEET.y;t0=Date.now();moved=false;begin.t=target};
+  const drag=(y,ev)=>{if(y0==null)return;const dy=y-y0;lastY=y;
+    if(!moved){if(Math.abs(dy)<7)return;if(!can(begin.t,dy)){y0=null;return}moved=true;el.classList.add('dragging')}
+    const yy=Math.max(0,Math.min(snapY('mini')+30,start+dy));el.style.transform=`translateY(${yy}px)`;SHEET.y=yy;if(ev&&ev.cancelable)ev.preventDefault()};
+  const end=()=>{if(y0==null)return;el.classList.remove('dragging');const dy=lastY-y0,v=dy/Math.max(1,Date.now()-t0);y0=null;if(!moved)return;
+    let best;if(Math.abs(v)>.45){const i=ORDER.indexOf(SHEET.snap);best=v<0?ORDER[Math.max(0,i-1)]:ORDER[Math.min(ORDER.length-1,i+1)];
+      if(v<0&&snapY(best)>SHEET.y)best=ORDER[Math.max(0,ORDER.indexOf(best)-1)];if(v>0&&snapY(best)<SHEET.y)best=ORDER[Math.min(ORDER.length-1,ORDER.indexOf(best)+1)]}
+    else best=ORDER.map(n=>[n,snapY(n)]).sort((a,b)=>Math.abs(a[1]-SHEET.y)-Math.abs(b[1]-SHEET.y))[0][0];
+    setSnap(best);begin.clickBlock=Date.now()};
+  // tactile (iPhone/Android) : touch events non passifs pour bloquer le défilement natif pendant le glissement
+  el.addEventListener('touchstart',e=>{if(e.touches.length===1)begin(e.touches[0].clientY,e.target)},{passive:true});
+  el.addEventListener('touchmove',e=>{if(e.touches.length===1)drag(e.touches[0].clientY,e)},{passive:false});
+  el.addEventListener('touchend',end);el.addEventListener('touchcancel',end);
+  // souris
+  el.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===0)begin(e.clientY,e.target)});
+  addEventListener('pointermove',e=>{if(e.pointerType==='mouse')drag(e.clientY,e)});addEventListener('pointerup',e=>{if(e.pointerType==='mouse')end()});
+  el.addEventListener('click',e=>{if(begin.clickBlock&&Date.now()-begin.clickBlock<350){e.stopPropagation();e.preventDefault()}},true);
+  $('#grab').onclick=()=>setSnap(SHEET.snap==='mini'?'peek':SHEET.snap==='peek'?'half':SHEET.snap==='half'?'full':'peek');
   addEventListener('resize',()=>setSnap(SHEET.snap));
 })();
 $('#fab').onclick=()=>catchForm(null,S.spotId);

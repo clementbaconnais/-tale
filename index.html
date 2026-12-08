@@ -814,7 +814,7 @@ async function seaCheck(lat,lon){
   return {ok:false,dist:minD};
 }
 async function selectPoint(lat,lon,spotId=null,mine=false){
-  S.pt={lat,lon};S.spotId=spotId;S.mine=mine;S.loading=true;S.data=null;S.depth=S.sub=null;S.why=null;S.invalid=null;S.shore=null;S.checking=true;S.cross=undefined;if(crossLayer){map.removeLayer(crossLayer);crossLayer=null}
+  S.pt={lat,lon};S.spotId=spotId;S.mine=mine;S.loading=true;S.data=null;S.depth=S.sub=null;S.why=null;S.invalid=null;S.shore=null;S.checking=true;S.label=selectPoint.label||null;selectPoint.label=null;S.cross=undefined;if(crossLayer){map.removeLayer(crossLayer);crossLayer=null}
   if(!probe) probe=L.marker([lat,lon],{icon:L.divIcon({className:'',html:'<div class="probe"></div>',iconSize:[22,22],iconAnchor:[11,11]}),interactive:false,keyboard:false}).addTo(map); else probe.setLatLng([lat,lon]);
   renderCond();renderWin();
   const chk=spotId?{ok:true}:await seaCheck(lat,lon);
@@ -914,7 +914,7 @@ const clamp0=(i,m)=>Math.max(0,Math.min(m,i));
 function renderCond(){
   const el=$('#p-cond');
   if(!S.pt){el.innerHTML=`<div class="empty">${emptyArt}<h2>Touche la mer</h2><p>Choisis un point sur la carte, ou cherche une île, une roche, une balise.</p><p><button class="btn pri" onclick="document.getElementById('locbtn').click()">Me localiser</button></p><p class="sub">Tu verras le vent, la marée, la houle, l'eau, le fond et les meilleures espèces du moment. Le curseur au-dessus fait voyager dans le temps sur 7 jours.</p><p class="sub">Astuce : dans le sélecteur de couches, active « Nature des fonds » et « Relief sous-marin détaillé » pour repérer les têtes de roche, les cassures et les transitions roche/sable. Passe en « Photo aérienne » pour voir l'estran.</p></div>`;return}
-  const head=`<div class="ptitle"><div style="min-width:0"><h2>${S.spotId?esc((DB.spots.find(s=>s.id===S.spotId)||{}).name):S.mine?'Ma position':'Point sélectionné'}</h2><div class="sub">${S.pt.lat.toFixed(4)}, ${S.pt.lon.toFixed(4)}${S.mine&&ME.acc?' · ± '+r0(ME.acc)+' m':''}${S.depth!=null?' · '+r0(S.depth)+' m':''}${S.subInfo?' · '+esc(S.subInfo.txt):''}</div></div></div>`;
+  const head=`<div class="ptitle"><div style="min-width:0"><h2>${S.spotId?esc((DB.spots.find(s=>s.id===S.spotId)||{}).name):S.mine?'Ma position':S.label?esc(S.label):'Point sélectionné'}</h2><div class="sub">${S.pt.lat.toFixed(4)}, ${S.pt.lon.toFixed(4)}${S.mine&&ME.acc?' · ± '+r0(ME.acc)+' m':''}${S.depth!=null?' · '+r0(S.depth)+' m':''}${S.subInfo?' · '+esc(S.subInfo.txt):''}</div></div></div>`;
   if(S.invalid){el.innerHTML=head+`<div class="alert" style="margin-top:12px"><b>${S.mine?'Ta position est à terre':'Ce point est à terre'}</b>${isFinite(S.invalid.dist)?` (l'eau la plus proche est à plus de ${SEA_OK} m)`:''}. Les prévisions de mer et l'indice de pêche n'ont de sens qu'en mer ou au bord de l'eau.</div>
     <p class="sub">Touche la mer, une plage, une digue ou un rocher au bord de l'eau, ou cherche un lieu (île, roche, balise, port).</p>`;return}
   if(S.loading){el.innerHTML=head+`<div class="hero">${[0,1,2,3].map(()=>'<div class="hcell" style="opacity:.5"><span class="spin"></span></div>').join('')}</div><p class="sub">${S.checking?'Vérification du point (mer ou terre)…':'Chargement météo, houle, marée et fond…'}</p>`;return}
@@ -2581,7 +2581,7 @@ function wkPopup(p,kind){
    <div class="wkb"><dl>${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
    ${p.precis_loc>=500?'<div class="sub">Position approximative : l\'épave peut se trouver à plusieurs centaines de mètres.</div>':''}
    <div class="sub">${(+p.latitude).toFixed(5)}, ${(+p.longitude).toFixed(5)}</div></div>
-   <div class="row" style="margin-top:8px"><button class="btn sm pri" data-wa="${id}">Analyser</button><button class="btn sm" data-ws="${id}">Enregistrer</button></div></div>`;
+   <div class="row" style="margin-top:8px"><button class="btn sm pri" data-wa="${id}">Voir la fiche</button><button class="btn sm" data-ws="${id}">Enregistrer</button></div></div>`;
 }
 async function loadWrecks(){
   if(!map.hasLayer(overlays['Épaves et obstructions (Shom)'])||map.getZoom()<11)return;
@@ -2594,7 +2594,8 @@ async function loadWrecks(){
       const m=L.marker([+p.latitude,+p.longitude],{icon:wkHit,title:p.nom||p.type_obj||(kind==='obstrn'?'Obstruction':'Épave'),keyboard:true});
       m.bindPopup(()=>wkPopup(p,kind),{maxWidth:250,minWidth:200,autoPanPadding:[20,90]});
       m.on('popupopen',()=>{const id='wk'+p.pgid+kind,c=document.querySelector(`[data-wa="${id}"]`),sv=document.querySelector(`[data-ws="${id}"]`);
-        if(c)c.onclick=()=>{map.closePopup();selectPoint(+p.latitude,+p.longitude);showTab('cond')};
+        if(!S.pt||Math.abs(S.pt.lat-p.latitude)>1e-6||Math.abs(S.pt.lon-p.longitude)>1e-6){selectPoint.label=(kind==='obstrn'?'Obstruction':'Épave')+(p.nom?' '+p.nom:'');selectPoint(+p.latitude,+p.longitude);if(NAV.tab!=='cond')showTab('cond');if(SHEET.snap==='full'||SHEET.snap==='mini')setSnap('peek')}
+        if(c)c.onclick=()=>{map.closePopup();showTab('cond');setSnap('half')};
         if(sv)sv.onclick=()=>{map.closePopup();S.pt={lat:+p.latitude,lon:+p.longitude};spotForm({id:uid(),lat:+p.latitude,lon:+p.longitude,name:(p.nom?'Épave '+p.nom:'Épave'),access:'Bateau',bottom:'Épave',depth:p.brassiage!=null?Math.round(p.brassiage):'',notes:[p.type_obj,p.circ_nauf,p.long_obj?'Longueur '+p.long_obj+' m':''].filter(Boolean).join(' · ')},true)}});
       m.on('click',ev=>L.DomEvent.stopPropagation(ev));
       WK.seen.set(key,m);m.addTo(WK.layer)}

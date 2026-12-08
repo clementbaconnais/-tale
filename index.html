@@ -1104,8 +1104,8 @@ function renderWin(){
   <div class="row" style="margin-bottom:6px">${sp.min?`<span class="badge">Taille min. ${sp.min} cm</span>`:''}${sp.recfishing?'<span class="badge mag">Déclaration RecFishing</span>':''}${closed?'<span class="badge warn">Période de fermeture</span>':''}${sp.personal?`<span class="badge mag">Indice personnel</span>`:''}</div>
   ${sp.closureTxt?`<p class="sub" style="margin-top:0">${esc(sp.closureTxt)}</p>`:''}
   <p class="note">L'indice (0 à 100) combine saison, température de l'eau, marée et coefficient, lumière, houle, pression, lune, vent et nature du fond, selon les préférences connues de chaque espèce. C'est une aide pour choisir quand sortir, pas une garantie.</p>`;
-  el.querySelectorAll('[data-s]').forEach(b=>b.onclick=e=>{e.preventDefault();S.sel=b.dataset.s;renderWin();const c=$('#wsp [aria-pressed=true]');if(c)c.scrollIntoView({inline:'center',block:'nearest'})});
-  const sel=$('#wsp [aria-pressed=true]');if(sel)sel.scrollIntoView({inline:'center',block:'nearest'});
+  el.querySelectorAll('[data-s]').forEach(b=>b.onclick=e=>{e.preventDefault();S.sel=b.dataset.s;renderWin();const c=$('#wsp [aria-pressed=true]');if(c&&c.scrollIntoView)c.scrollIntoView({inline:'center',block:'nearest'})});
+  const sel=$('#wsp [aria-pressed=true]');if(sel&&sel.scrollIntoView)sel.scrollIntoView({inline:'center',block:'nearest'});
   el.querySelectorAll('.dayrow[data-t]').forEach(b=>b.onclick=()=>{if(!b.dataset.t)return;S.t=+b.dataset.t;renderTimebar();onTime();renderWin()});
 }
 

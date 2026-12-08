@@ -285,6 +285,7 @@ html.night .leaflet-tile-pane{filter:invert(1) brightness(.55) contrast(1.15)}
 html.night .toast{background:#1a0406;color:#f2b8b8}
 /* bureau */
 @media (min-width:900px){
+ aside#sheet .panes{overflow-y:auto!important;touch-action:auto!important}
  :root{--sheetvis:0px}
  header.topbar{right:440px;left:0}
  .mapwrap{right:440px}
@@ -854,7 +855,7 @@ document.querySelectorAll('#bnav button').forEach(b=>b.onclick=()=>{const g=b.da
 const SHEET={snap:'peek',y:0};
 function sheetH(){return $('#sheet').getBoundingClientRect().height}
 function snapY(n){const H=sheetH(),peek=Math.min(318,H*.52);return n==='full'?0:n==='half'?Math.max(0,H-Math.round(innerHeight*.5)):n==='mini'?H-Math.min(150,H*.3):H-peek}
-function setSnap(n){if(innerWidth>=900){SHEET.snap='full';return}SHEET.snap=n;$('#sheet').dataset.snap=n;const y=snapY(n);SHEET.y=y;const el=$('#sheet');el.style.transform=`translateY(${y}px)`;
+function setSnap(n){if(innerWidth>=900){SHEET.snap='full';$('#sheet').dataset.snap='full';$('#sheet').style.transform='';return}SHEET.snap=n;$('#sheet').dataset.snap=n;const y=snapY(n);SHEET.y=y;const el=$('#sheet');el.style.transform=`translateY(${y}px)`;
   document.documentElement.style.setProperty('--sheetvis',Math.max(0,sheetH()-y)+'px');}
 (()=>{const el=$('#sheet'),panes=$('#panes'),ORDER=['full','half','peek','mini'];let y0=null,start=0,t0=0,moved=false,lastY=0;
   const can=(target,dy)=>{if(innerWidth>=900)return false;if(target.closest('input,select,textarea,.gauges,.heat,.lgrid,.mx'))return false;

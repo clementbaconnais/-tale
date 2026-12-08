@@ -721,7 +721,7 @@ const map=L.map('map',{zoomControl:true,worldCopyJump:true,rotate:true,rotateCon
 window.__etale={map};
 const SHOMW=(l,max,o={})=>L.tileLayer(`https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&request=GetTile&version=1.0.0&layer=${l}&style=normal&tilematrixset=3857&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/png`,{maxNativeZoom:max,maxZoom:19,attribution:'© Shom',...o});
 const IGNW=(l,tms,min,max,fmt,o={})=>L.tileLayer(`https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=${l}&STYLE=normal&TILEMATRIXSET=${tms}&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=${fmt}`,{minNativeZoom:min,maxNativeZoom:max,maxZoom:19,...o});
-const carto=()=>L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',{maxZoom:19,attribution:'© OpenStreetMap, © CARTO'});
+const carto=()=>L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png',{maxNativeZoom:18,maxZoom:19,attribution:'© IGN'});
 const bases={
  'Carte marine (Shom-IGN)':L.layerGroup([carto(),IGNW('GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS','PM_6_16',6,16,'image/png',{attribution:'© Shom-IGN, non destiné à la navigation',className:'coastchart'})]),
  'Plan (IGN)':L.tileLayer('https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.PLANIGNV2&STYLE=normal&TILEMATRIXSET=PM&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png',{maxNativeZoom:18,maxZoom:19,attribution:'© IGN, Plan IGN'}),
@@ -812,7 +812,7 @@ async function seaCheck(lat,lon){
   return {ok:false,dist:minD};
 }
 async function selectPoint(lat,lon,spotId=null,mine=false){
-  S.pt={lat,lon};S.spotId=spotId;S.mine=mine;S.loading=true;S.data=null;S.depth=S.sub=null;S.why=null;S.invalid=null;S.shore=null;S.checking=true;
+  S.pt={lat,lon};S.spotId=spotId;S.mine=mine;S.loading=true;S.data=null;S.depth=S.sub=null;S.why=null;S.invalid=null;S.shore=null;S.checking=true;S.cross=undefined;if(crossLayer){map.removeLayer(crossLayer);crossLayer=null}
   if(!probe) probe=L.marker([lat,lon],{icon:L.divIcon({className:'',html:'<div class="probe"></div>',iconSize:[22,22],iconAnchor:[11,11]}),interactive:false,keyboard:false}).addTo(map); else probe.setLatLng([lat,lon]);
   renderCond();renderWin();
   const chk=spotId?{ok:true}:await seaCheck(lat,lon);
@@ -820,6 +820,7 @@ async function selectPoint(lat,lon,spotId=null,mine=false){
   S.checking=false;const pe=probe.getElement&&probe.getElement();if(pe)pe.firstChild.classList.toggle('bad',!chk.ok);
   if(!chk.ok){S.invalid=chk;S.loading=false;renderCond();renderWin();return}
   if(chk.shore)S.shore=chk;
+  S.cross=undefined;crossFetch(lat,lon).then(x=>{if(S.pt.lat===lat&&S.pt.lon===lon){S.cross=x;crossDraw();if(!S.loading)renderCond()}}).catch(()=>{if(S.pt.lat===lat&&S.pt.lon===lon){S.cross=null;if(!S.loading)renderCond()}});
   S.amp=undefined;ampAt(lat,lon).then(a=>{if(S.pt.lat===lat&&S.pt.lon===lon){S.amp=a;if(!S.loading)renderCond()}}).catch(()=>{if(S.pt.lat===lat&&S.pt.lon===lon){S.amp=null;if(!S.loading)renderCond()}});
   analyzeSpot(lat,lon).then(w=>{if(S.pt.lat===lat&&S.pt.lon===lon){S.why=w;if(!S.loading)renderCond()}}).catch(()=>{});
   try{localStorage.setItem('etale.last',JSON.stringify(S.pt))}catch(e){}
@@ -843,7 +844,7 @@ function showTab(p,opt={}){
   document.querySelectorAll('.pane').forEach(x=>x.classList.toggle('on',x.id==='p-'+p));
   const sn=$('#subnav');if(SUB[g]){sn.classList.add('on');sn.innerHTML=SUB[g].map(([k,l])=>`<button data-sp2="${k}" aria-pressed="${k===p}">${l}</button>`).join('');sn.querySelectorAll('[data-sp2]').forEach(b=>b.onclick=()=>showTab(b.dataset.sp2))}else{sn.classList.remove('on');sn.innerHTML=''}
   $('#panes').scrollTop=0;
-  if(p==='stats')renderStats();if(p==='log')renderLog();if(p==='plan')renderPlan();if(p==='find')renderFind();if(p==='win')renderWin();if(p==='sea')renderSea();if(p==='prep')renderPrep();
+  if(p==='stats')renderStats();if(p==='log')renderLog();if(p==='plan')renderPlan();if(p==='find')renderFind();crossDraw();if(p==='win')renderWin();if(p==='sea')renderSea();if(p==='prep')renderPrep();
   if(opt.snap)setSnap(opt.snap);else if((SHEET.snap==='peek'||SHEET.snap==='mini')&&p!=='cond')setSnap('half');
 }
 document.querySelectorAll('#bnav button').forEach(b=>b.onclick=()=>{const g=b.dataset.g,cur=GROUP[NAV.tab]===g;
@@ -929,6 +930,8 @@ function renderCond(){
   <h3 id="ctime">Détails</h3>
   <div class="grid" id="cgrid">${gridHTML(h)}</div>
   ${nextEx.length?`<p class="sub" style="margin-top:8px">Prochaines marées : ${nextEx.map(e=>`<b>${e.type}</b> ${fD(e.t)===fD(Date.now())?'':fD(e.t)+' '}${fT(e.t)}${e.coef?' <span class="badge">coef '+e.coef+'</span>':''}`).join(' · ')}</p>`:''}
+  <h3>Coupe du fond</h3>
+  <div id="xsec">${crossHTML()}</div>
   <h3>Pourquoi ce spot ?</h3>
   ${whyHTML()}
   <h3>Aires protégées</h3>
@@ -2286,6 +2289,77 @@ function chassesStats(filter){
   <p class="note">${useEff?`Chiffres en chasses pour 10 heures passées sur l'eau dans chaque situation (${effH.length} h de sorties enregistrées, ${all.length} chasses vues pendant ces sorties) : ça corrige le fait que tu ne vois des chasses que quand tu es dehors. « — » : moins de 2 h passées sur l'eau dans cette situation.`:`Chiffres bruts : enregistre tes sorties (traces ou « + Sortie » dans le carnet) pour les rapporter au temps passé sur l'eau, sinon les tendances reflètent surtout tes horaires de sortie.`}</p>`:'<p class="sub">Pas encore de conditions disponibles pour ces chasses.</p>'}`;
 }
 function chassesStatsBind(el,rerender){el.querySelectorAll('[data-chf]').forEach(b=>b.onclick=()=>{CH.filter=b.dataset.chf||null;rerender()})}
+
+/* ---------- Coupe du fond : deux profils en croix centrés sur le point ---------- */
+const CROSS_R=600;           // demi-longueur des profils (m)
+let crossLayer=null;
+async function crossFetch(lat,lon){
+  const dl=CROSS_R/111320,dn=dl/Math.cos(lat*Math.PI/180);
+  const seg=async(a,b)=>{const r=await getJSON(`https://rest.emodnet-bathymetry.eu/depth_profile?geom=LINESTRING(${a[1].toFixed(5)}%20${a[0].toFixed(5)},${b[1].toFixed(5)}%20${b[0].toFixed(5)})`);return Array.isArray(r)?r:[]};
+  const [A,B]=await Promise.all([seg([lat-dl,lon],[lat+dl,lon]),seg([lat,lon-dn],[lat,lon+dn])]);
+  return {lat,lon,A,B,len:2*CROSS_R};
+}
+function crossDraw(){
+  if(crossLayer){map.removeLayer(crossLayer);crossLayer=null}
+  const X=S.cross;if(!X||NAV.tab!=='cond')return;
+  const dl=CROSS_R/111320,dn=dl/Math.cos(X.lat*Math.PI/180),o={interactive:false,weight:2.5,opacity:.9};
+  crossLayer=L.layerGroup([L.polyline([[X.lat-dl,X.lon],[X.lat+dl,X.lon]],{...o,color:'#0a5d78'}),L.polyline([[X.lat,X.lon-dn],[X.lat,X.lon+dn]],{...o,color:'#c0136c',dashArray:'6 5'})]).addTo(map);
+}
+/* points (distance au centre en m, altitude en m : négatif = sous l'eau) */
+function crossPts(arr,len){const N=arr.length;return arr.map((v,i)=>v==null?null:[(i/(N-1)-.5)*len,+v]).filter(Boolean)}
+function crossRead(X){
+  const P=[crossPts(X.A,X.len),crossPts(X.B,X.len)];if(!P[0].length&&!P[1].length)return null;
+  const avg=(ps,a,b)=>{const v=ps.filter(p=>p[0]>=a&&p[0]<=b).map(p=>p[1]);return v.length?v.reduce((x,y)=>x+y,0)/v.length:null};
+  const c=avg(P[0].concat(P[1]),-40,40);
+  const sides=[[P[0],-400,-150,'sud'],[P[0],150,400,'nord'],[P[1],-400,-150,'ouest'],[P[1],150,400,'est']].map(([ps,a,b,n])=>({n,v:avg(ps,a,b)})).filter(x=>x.v!=null);
+  let grad={g:0};
+  P.forEach((ps,k)=>{for(const p of ps){if(Math.abs(p[0])>350)continue;const q=ps.find(x=>x[0]>=p[0]+100);if(!q)continue;const g=q[1]-p[1];if(Math.abs(g)>Math.abs(grad.g))grad={g,k,from:p[1],to:q[1],dir:k?(g<0?'est':'ouest'):(g<0?'nord':'sud'),at:Math.round((p[0]+q[0])/2)}}});
+  const all=P[0].concat(P[1]).map(p=>p[1]),mn=Math.min(...all),mx=Math.max(...all);
+  return {P,c,sides,grad,mn,mx};
+}
+const dep=v=>v>=.3?`découvre de ${r1(v)} m`:v>-.3?`à fleur d'eau`:`${r1(-v)} m`;
+const kmTxt=()=>String(CROSS_R*2/1000).replace('.',',')+' km';
+function crossText(R){
+  if(!R||R.c==null)return '';const out=[];
+  const hi=Math.max(...R.sides.map(s=>s.v)),lo=Math.min(...R.sides.map(s=>s.v));
+  if(R.sides.length>=3&&R.c-hi>=1)out.push(`<b>Tête de roche ou haut-fond</b> : le point est ${r1(R.c-hi)} m moins profond que tout autour (${dep(R.c)} au point, ${Math.abs(hi-lo)<.3?dep(hi):dep(hi)+' à '+dep(lo)} à 150–400 m autour).`);
+  else if(R.sides.length>=3&&lo-R.c>=1)out.push(`<b>Creux ou fosse</b> : le point est ${r1(lo-R.c)} m plus profond que les alentours.`);
+  const g=Math.abs(R.grad.g);
+  const vers={nord:'vers le nord',sud:'vers le sud',est:"vers l'est",ouest:"vers l'ouest"};
+  const rock=out.length&&out[0].includes('Tête');
+  if(g>=1.5&&!(rock&&Math.abs(R.grad.at)<250)){const G=R.grad,pos=G.at>=0?(G.k?"à l'est":'au nord'):(G.k?"à l'ouest":'au sud');out.push(`<b>Cassure</b> : le fond passe de ${dep(G.from)} à ${dep(G.to)} en 100 m ${vers[G.dir]} (à ${Math.abs(G.at)} m ${pos} du point).`)}
+  if(!out.length){if(R.mx-R.mn<1)out.push(`<b>Fond plat</b> : moins de 1 m de différence sur ${kmTxt()}. Sans structure, le poisson y passe plus qu'il ne s'y tient.`);
+    else{const d=R.sides.slice().sort((a,b)=>a.v-b.v)[0];out.push(`<b>Pente douce</b> : de ${dep(R.c)} au point à ${dep(d.v)} ${({nord:'vers le nord',sud:'vers le sud',est:"vers l'est",ouest:"vers l'ouest"})[d.n]}.`)}}
+  return out.map(t=>`<p style="margin:6px 0">${t}</p>`).join('');
+}
+function crossSVG(R){
+  const W=340,H=162,x0=34,x1=334,y0=10,y1=122;
+  const top=Math.max(1,R.mx+.5),bot=Math.min(-2,R.mn-.5);
+  const sx=d=>x0+(d/CROSS_R+1)/2*(x1-x0),sy=v=>y0+(top-v)/(top-bot)*(y1-y0);
+  const thin=ps=>{const k=Math.max(1,Math.floor(ps.length/160));return ps.filter((_,i)=>i%k===0||i===ps.length-1)};
+  const path=ps=>thin(ps).map((p,i)=>(i?'L':'M')+sx(p[0]).toFixed(1)+' '+sy(p[1]).toFixed(1)).join('');
+  const area=ps=>{const t=thin(ps);return t.length?path(t)+`L${sx(t[t.length-1][0]).toFixed(1)} ${y1}L${sx(t[0][0]).toFixed(1)} ${y1}Z`:''};
+  const ticks=[top>0?0:null,(top+bot)/2,bot].filter(v=>v!=null).map(v=>Math.round(v));
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Profils du fond autour du point">
+   <rect x="${x0}" y="${sy(0).toFixed(1)}" width="${x1-x0}" height="${(y1-sy(0)).toFixed(1)}" fill="#cfe8f3" opacity=".55"/>
+   <path d="${area(R.P[0])}" fill="#d9c7a1" opacity=".65"/>
+   <line x1="${x0}" x2="${x1}" y1="${sy(0).toFixed(1)}" y2="${sy(0).toFixed(1)}" stroke="#4aa3c7" stroke-width="1" stroke-dasharray="2 3"/>
+   <line x1="${sx(0)}" x2="${sx(0)}" y1="${y0}" y2="${y1}" stroke="var(--mute)" stroke-width="1"/>
+   <path d="${path(R.P[0])}" fill="none" stroke="#0a5d78" stroke-width="2.2"/>
+   <path d="${path(R.P[1])}" fill="none" stroke="#c0136c" stroke-width="2" stroke-dasharray="5 4"/>
+   ${ticks.map(v=>`<text x="${x0-4}" y="${(sy(v)+3.5).toFixed(1)}" text-anchor="end" font-size="9.5" fill="var(--mute)">${v===0?'0':(-v)+' m'}</text>`).join('')}
+   ${[-CROSS_R,-CROSS_R/2,0,CROSS_R/2,CROSS_R].map(d=>`<text x="${sx(d)}" y="${H-22}" text-anchor="${d===-CROSS_R?'start':d===CROSS_R?'end':'middle'}" font-size="9.5" fill="var(--mute)">${d===0?'point':(d>0?'+':'−')+Math.abs(d)+' m'}</text>`).join('')}
+   <text x="${x0}" y="${H-4}" font-size="9.5" fill="#0a5d78">━ sud → nord</text><text x="${x1}" y="${H-4}" text-anchor="end" font-size="9.5" fill="#c0136c">┅ ouest → est</text>
+  </svg>`;
+}
+function crossHTML(){
+  const X=S.cross;
+  if(X===undefined)return '<p class="sub"><span class="spin"></span> Lecture du relief…</p>';
+  if(!X)return '<p class="sub">Relief indisponible ici pour le moment (EMODnet).</p>';
+  const R=crossRead(X);if(!R)return '<p class="sub">Pas de données de profondeur à cet endroit.</p>';
+  return `${crossSVG(R)}${crossText(R)}${S.subInfo&&S.subInfo.txt?`<p class="sub" style="margin:4px 0">Nature du fond : <b>${esc(S.subInfo.txt)}</b>${S.subInfo.src?' ('+esc(S.subInfo.src)+')':''}.</p>`:''}
+  <p class="note">Profondeurs approximatives (EMODnet, par rapport aux plus basses mers), sur deux lignes de ${kmTxt()} tracées sur la carte. Une roche plus petite que la maille des données (20 à 100 m selon les zones) peut ne pas apparaître : pour les dangers, la carte marine fait foi.</p>`;
+}
 
 /* ---------- Bandeau de cartes ---------- */
 const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Plan','Plan (IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],

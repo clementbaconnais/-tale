@@ -2,7 +2,7 @@
    - coque de l'app (page, Leaflet, icônes) : servie depuis le cache, mise à jour en arrière-plan
    - données (météo, marée, profondeurs, Shom) : réseau d'abord, cache si pas de réseau
    - tuiles de carte consultées : cache d'abord, limité en nombre */
-const V = 'etale-v14';
+const V = 'etale-v15';
 const OFFLINE = 'etale-offline'; // zones téléchargées par l'utilisateur : jamais purgé automatiquement
 const SHELL = V + '-shell', DATA = V + '-data', TILES = V + '-tiles';
 const SHELL_URLS = [

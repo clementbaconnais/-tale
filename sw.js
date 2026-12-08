@@ -1,8 +1,9 @@
 /* Étale : fonctionnement hors-ligne
-   - coque de l'app (page, Leaflet, icônes) : servie depuis le cache, mise à jour en arrière-plan
+   - page de l'app : réseau d'abord (4 s max), sinon cache
+   - reste de la coque (Leaflet, icônes) : servie depuis le cache, mise à jour en arrière-plan
    - données (météo, marée, profondeurs, Shom) : réseau d'abord, cache si pas de réseau
    - tuiles de carte consultées : cache d'abord, limité en nombre */
-const V = 'etale-v15';
+const V = 'etale-v16';
 const OFFLINE = 'etale-offline'; // zones téléchargées par l'utilisateur : jamais purgé automatiquement
 const SHELL = V + '-shell', DATA = V + '-data', TILES = V + '-tiles';
 const SHELL_URLS = [
@@ -32,6 +33,16 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const u = req.url;
   // coque : cache puis mise à jour
+  // page de l'app : réseau d'abord (nouvelle version tout de suite), cache si pas de réseau ou trop lent
+  if (req.mode === 'navigate') {
+    e.respondWith(caches.open(SHELL).then(async c => {
+      const net = fetch(req).then(r => { if (r.ok) c.put('./index.html', r.clone()); return r; });
+      const slow = new Promise(res => setTimeout(res, 4000));
+      try { const r = await Promise.race([net, slow.then(() => null)]); if (r) return r; } catch (err) {}
+      return (await c.match('./index.html')) || (await c.match(req, { ignoreSearch: true })) || net;
+    }));
+    return;
+  }
   if (u.startsWith(self.location.origin) || /cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|fonts\.(googleapis|gstatic)\.com/.test(u)) {
     e.respondWith(caches.open(SHELL).then(async c => {
       const hit = await c.match(req, { ignoreSearch: req.mode === 'navigate' });

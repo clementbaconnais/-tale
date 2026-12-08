@@ -74,6 +74,7 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 5
 #measure{position:fixed;inset:0;z-index:4500;background:#000c;display:grid;place-items:center;padding:12px}#measure .mbox{background:var(--panel);border-radius:14px;padding:12px;max-width:100%;max-height:100%;overflow:auto}#measure canvas{display:block;max-width:100%;touch-action:none;border-radius:8px;cursor:crosshair}
 #bnav button[data-dot="1"]::after{content:"";position:absolute;top:8px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--mag)}
 .qact{grid-template-columns:1fr 1fr!important}
+.updbar{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 10px);z-index:6000;background:var(--panel);color:var(--ink);border:2px solid var(--mag);border-radius:999px;padding:6px 8px 6px 16px;display:flex;gap:10px;align-items:center;font:600 14px Barlow,sans-serif;box-shadow:0 6px 20px #0003;white-space:nowrap}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none;margin:0 -2px}.chips::-webkit-scrollbar{display:none}.chips .chip{flex:none;white-space:nowrap}.chip small{border-radius:6px;padding:1px 5px;margin-left:5px;font:700 12px 'Barlow Semi Condensed',sans-serif}
 .sumcard{background:var(--soft);border-radius:14px;padding:12px 14px;margin:8px 0 4px}.sumk{font-size:13px;color:var(--mute)}.sumv{font:700 23px/1.2 'Barlow Semi Condensed',sans-serif;margin-top:2px}.sumcard a{color:var(--mag)}
 .qb{display:inline-flex;gap:4px;align-items:center;border-radius:999px;padding:2px 9px;font:600 12px Barlow,sans-serif;white-space:nowrap;vertical-align:middle}.qb.big{font-size:14px;padding:4px 12px}
@@ -2647,7 +2648,14 @@ function whyHTML(){
 /* ---------- Démarrage ---------- */
 renderBar();setTimeout(loadWrecks,800);renderTimebar();setInterval(()=>{if(S.t==null)renderTimebar()},10*60e3);
 requestAnimationFrame(()=>setSnap('peek'));
-if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if('serviceWorker' in navigator&&location.protocol==='https:'){
+  const hadCtrl=!!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').then(r=>{setInterval(()=>r.update().catch(()=>{}),30*60e3)}).catch(()=>{});
+  /* nouvelle version installée : proposer de recharger */
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!hadCtrl||window.__upd)return;window.__upd=1;
+    const b=document.createElement('div');b.className='updbar';b.innerHTML='Nouvelle version de l\'app disponible <button class="btn sm pri">Recharger</button>';
+    document.body.appendChild(b);b.querySelector('button').onclick=()=>location.reload()});
+}
 addEventListener('offline',()=>toast('Hors ligne : dernières données enregistrées affichées'));addEventListener('online',()=>toast('De nouveau en ligne'));
 if(SANDBOX){const b=document.createElement('div');b.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:4000;background:#c0136c;color:#fff;padding:12px 16px;border-radius:10px;font-weight:500;box-shadow:0 8px 24px #0005';
   b.innerHTML='Cet aperçu bloque les connexions (météo, recherche, profondeurs). Télécharge le fichier <b>etale.html</b> puis ouvre-le en double-cliquant dessus : il s\'ouvrira dans ton navigateur (Chrome, Edge, Firefox ou Safari).';document.body.appendChild(b)}

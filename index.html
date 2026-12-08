@@ -130,6 +130,9 @@ h3{font-size:16px;margin:20px 0 8px;font-weight:700}
 .note{font-size:12px;color:var(--mute);margin-top:12px;line-height:1.45}
 .modal{position:fixed;inset:0;background:#0007;z-index:2000;display:none;align-items:center;justify-content:center;padding:16px}
 .modal.on{display:flex}
+.card.compact{max-width:440px;max-height:min(56vh,520px)!important;padding-top:0;overscroll-behavior:contain}
+.card.compact .mhead{position:sticky;top:0;z-index:2;background:var(--panel);padding:14px 0 8px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+.card.compact .mhead h2{font-size:19px;margin:0}
 .card{background:var(--panel);border-radius:14px;max-width:560px;width:100%;max-height:92vh;overflow-y:auto;padding:20px;box-shadow:0 20px 60px #0006}
 .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px}
 .form label{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:500}
@@ -143,7 +146,9 @@ h3{font-size:16px;margin:20px 0 8px;font-weight:700}
 @media (prefers-reduced-motion:reduce){.spin{animation:none}}
 .pix{image-rendering:pixelated}.pix-smooth{image-rendering:auto}.leaflet-marker-icon .cand{display:block;padding:0;border:0}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--panel);color:var(--ink)}
-.leaflet-popup-content{margin:14px 16px;font:14px/1.45 Barlow,sans-serif;min-width:220px}
+.leaflet-popup-content{margin:12px 14px;font:13.5px/1.4 Barlow,sans-serif;min-width:0}
+.wk .wkb{max-height:132px;overflow-y:auto;overscroll-behavior:contain;margin-top:6px;padding-right:4px;-webkit-mask-image:linear-gradient(#000 calc(100% - 18px),transparent);mask-image:linear-gradient(#000 calc(100% - 18px),transparent);padding-bottom:14px}
+.wk .wkb dl{margin:0 0 6px;grid-template-columns:72px minmax(0,1fr)!important}.wk h4{font-family:'Barlow Semi Condensed',sans-serif!important}.wk .row{flex-wrap:nowrap}.wk .row .btn{flex:1;padding:0 8px}
 .wk h4{margin:0 0 2px;font:700 17px/1.2 "Barlow Semi Condensed"}.wk dl{display:grid;grid-template-columns:auto 1fr;gap:3px 10px;margin:8px 0}.wk dt{color:var(--mute)}.wk dd{margin:0}
 .leaflet-control-layers{font:13px Barlow,sans-serif}
 .pin{background:var(--mag);border:2px solid #fff;border-radius:50% 50% 50% 0;transform:rotate(-45deg);width:18px!important;height:18px!important;box-shadow:0 2px 6px #0006}
@@ -1309,7 +1314,7 @@ function renderLog(){
 const condLine=c=>[c.tide&&({montant:'montant',descendant:'descendant',haute:'étale haute',basse:'étale basse'})[c.tide],c.light,c.wind!=null&&r0(c.wind)+' km/h '+dirName(c.wdir),c.wave!=null&&r1(c.wave)+' m',c.sst!=null&&r1(c.sst)+' °C',c.moon].filter(Boolean).map(esc).join(' · ');
 
 /* ---------- Modales et formulaires ---------- */
-function openModal(html){delete $('#mcard').dataset.leg;delete $('#mcard').dataset.lay;$('#mcard').innerHTML=html;$('#modal').classList.add('on');$('#mcard').querySelectorAll('[data-x]').forEach(b=>b.onclick=closeModal);const f=$('#mcard').querySelector('input,select');if(f)f.focus()}
+function openModal(html,o={}){$('#mcard').classList.toggle('compact',!!o.compact);delete $('#mcard').dataset.leg;delete $('#mcard').dataset.lay;$('#mcard').innerHTML=html;$('#modal').classList.add('on');$('#mcard').querySelectorAll('[data-x]').forEach(b=>b.onclick=closeModal);const f=$('#mcard').querySelector('input,select');if(f)f.focus()}
 function closeModal(){$('#modal').classList.remove('on');delete $('#mcard').dataset.leg;delete $('#mcard').dataset.lay}
 $('#modal').onclick=e=>{if(e.target.id==='modal')closeModal()};
 addEventListener('keydown',e=>{if(e.key==='Escape')closeModal()});
@@ -2006,8 +2011,8 @@ function readSharedSpots(){
   const m=location.hash.match(/spots=([\w-]+)/);if(!m)return;
   let list;try{list=JSON.parse(ub64u(m[1]))}catch(e){return}
   history.replaceState(null,'',location.pathname+location.search);if(!Array.isArray(list)||!list.length)return;
-  openModal(`<h2>${list.length>1?list.length+' spots partagés':'Spot partagé'}</h2><div class="list">${list.map(s=>`<div class="it" style="grid-template-columns:minmax(0,1fr)"><div><div class="t">${esc(s.n)}</div><div class="sub">${esc(s.a||'')}${s.d?' · '+esc(s.d)+' m':''} · ${posTxt(s.la,s.lo)}</div>${s.no?`<div class="sub">${esc(s.no)}</div>`:''}</div></div>`).join('')}</div>
-   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>Ignorer</button><button class="btn pri" id="shAdd">Ajouter à mes spots</button></div>`);
+  openModal(`<div class="mhead"><h2>${list.length>1?list.length+' spots partagés':'Spot partagé'}</h2></div><div class="list">${list.map(s=>`<div class="it" style="grid-template-columns:minmax(0,1fr)"><div><div class="t">${esc(s.n)}</div><div class="sub">${esc(s.a||'')}${s.d?' · '+esc(s.d)+' m':''} · ${posTxt(s.la,s.lo)}</div>${s.no?`<div class="sub">${esc(s.no)}</div>`:''}</div></div>`).join('')}</div>
+   <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn" data-x>Ignorer</button><button class="btn pri" id="shAdd">Ajouter à mes spots</button></div>`,{compact:true});
   $('#shAdd').onclick=()=>{list.forEach(s=>{if(!DB.spots.some(x=>Math.abs(x.lat-s.la)<1e-5&&Math.abs(x.lon-s.lo)<1e-5))DB.spots.push({id:uid(),name:String(s.n||'Spot partagé').slice(0,80),lat:+s.la,lon:+s.lo,access:s.a||'Bord',bottom:s.b||'Mixte',depth:s.d||'',notes:String(s.no||'').slice(0,500)})});
     save();drawMarkers();closeModal();const s=list[0];map.setView([s.la,s.lo],13);toast('Spot(s) ajouté(s)')};
 }
@@ -2395,8 +2400,8 @@ function showLegend(){
   const block=k=>{if(k==='_wind')return `<section style="margin-bottom:16px"><h3 style="margin-top:0">Vent (animé)</h3><p>Les traits se déplacent dans le sens où souffle le vent (prévision Open-Meteo à 10 m). Leur couleur donne la force :</p>${WIND_COL.map(([lim,c],i)=>sw(c,(i?'de '+WIND_COL[i-1][0]+' ':'moins de ')+(lim<999?'à '+lim+' km/h':'et plus')+' · '+bft(lim<999?lim:WIND_COL[i-1][0]+1),'line')).join('')}<p class="sub">Le curseur en haut de la carte fait défiler les 48 prochaines heures. Un vent qui souffle de la mer vers la côte (« vent de mer ») lève de la mousse et pousse la nourriture vers le bord : souvent bon pour le bar du bord, s'il reste maniable.</p></section>`;
     if(k==='_find')return `<section style="margin-bottom:16px"><h3 style="margin-top:0">Spots potentiels (Repérer)</h3>${sw('#c0136c','Pastille numérotée : poste suggéré, classé par note. Touche-la pour voir pourquoi.','dot')}</section>`;
     const L0=LEGENDS[k];return `<section style="margin-bottom:16px"><h3 style="margin-top:0">${esc(L0.title)}</h3>${L0.html}${L0.img||L0.shom?`<img data-leg="${esc(k)}" alt="Légende ${esc(L0.title)}" style="max-width:100%;display:none;margin-top:6px;background:#fff;border-radius:6px;padding:4px">`:''}</section>`};
-  openModal(`<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2>Légende</h2><button class="btn sm" data-x>Fermer</button></div>
-   <p class="sub" style="margin-top:0">Pour la carte et les couches affichées en ce moment. Active d'autres couches dans le bandeau pour voir leur légende.</p>${items.map(block).join('')}`);
+  openModal(`<div class="row mhead" style="justify-content:space-between"><h2>Légende</h2><button class="btn sm" data-x>Fermer</button></div>
+   <p class="sub" style="margin-top:6px">Pour la carte et les couches affichées en ce moment. Active d'autres couches dans le bandeau pour voir leur légende.</p>${items.map(block).join('')}`,{compact:true});
   $('#mcard').dataset.leg='1';
   $('#mcard').querySelectorAll('img[data-leg]').forEach(async im=>{const L0=LEGENDS[im.dataset.leg];const u=L0.img||await shomLegend(L0.shom);if(!u)return;im.onload=()=>{if(im.naturalWidth>4)im.style.display='block'};im.onerror=()=>im.remove();im.src=u});
 }
@@ -2441,10 +2446,11 @@ function wkPopup(p,kind){
   rows.push(['Eau au-dessus',p.brassiage!=null?r1(p.brassiage)+' m ('+(p.precis_bra||'')+')':(p.precis_bra||'inconnu')]);
   if(p.precis_loc)rows.push(['Position','à ± '+r0(p.precis_loc)+' m']);
   const id='wk'+p.pgid+kind;
-  return `<div class="wk"><h4>${esc(nm)}</h4><div class="sub">${kind==='obstrn'?'Obstruction':'Épave'} · Shom · ${(+p.latitude).toFixed(5)}, ${(+p.longitude).toFixed(5)}</div>
-   <dl>${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
+  return `<div class="wk"><h4>${esc(nm)}</h4><div class="sub">${kind==='obstrn'?'Obstruction':'Épave'} · Shom</div>
+   <div class="wkb"><dl>${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>
    ${p.precis_loc>=500?'<div class="sub">Position approximative : l\'épave peut se trouver à plusieurs centaines de mètres.</div>':''}
-   <div class="row" style="margin-top:10px"><button class="btn sm pri" data-wa="${id}">Analyser ce point</button><button class="btn sm" data-ws="${id}">Enregistrer comme spot</button></div></div>`;
+   <div class="sub">${(+p.latitude).toFixed(5)}, ${(+p.longitude).toFixed(5)}</div></div>
+   <div class="row" style="margin-top:8px"><button class="btn sm pri" data-wa="${id}">Analyser</button><button class="btn sm" data-ws="${id}">Enregistrer</button></div></div>`;
 }
 async function loadWrecks(){
   if(!map.hasLayer(overlays['Épaves et obstructions (Shom)'])||map.getZoom()<11)return;
@@ -2455,7 +2461,7 @@ async function loadWrecks(){
     let j;try{j=await getJSON(u)}catch(err){continue}
     for(const f of j.features||[]){const p=f.properties,key=kind+p.pgid;if(WK.seen.has(key)||p.latitude==null)continue;
       const m=L.marker([+p.latitude,+p.longitude],{icon:wkHit,title:p.nom||p.type_obj||(kind==='obstrn'?'Obstruction':'Épave'),keyboard:true});
-      m.bindPopup(()=>wkPopup(p,kind),{maxWidth:320});
+      m.bindPopup(()=>wkPopup(p,kind),{maxWidth:250,minWidth:200,autoPanPadding:[20,90]});
       m.on('popupopen',()=>{const id='wk'+p.pgid+kind,c=document.querySelector(`[data-wa="${id}"]`),sv=document.querySelector(`[data-ws="${id}"]`);
         if(c)c.onclick=()=>{map.closePopup();selectPoint(+p.latitude,+p.longitude);showTab('cond')};
         if(sv)sv.onclick=()=>{map.closePopup();S.pt={lat:+p.latitude,lon:+p.longitude};spotForm({id:uid(),lat:+p.latitude,lon:+p.longitude,name:(p.nom?'Épave '+p.nom:'Épave'),access:'Bateau',bottom:'Épave',depth:p.brassiage!=null?Math.round(p.brassiage):'',notes:[p.type_obj,p.circ_nauf,p.long_obj?'Longueur '+p.long_obj+' m':''].filter(Boolean).join(' · ')},true)}});

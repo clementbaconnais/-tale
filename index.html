@@ -74,6 +74,8 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 5
 #measure{position:fixed;inset:0;z-index:4500;background:#000c;display:grid;place-items:center;padding:12px}#measure .mbox{background:var(--panel);border-radius:14px;padding:12px;max-width:100%;max-height:100%;overflow:auto}#measure canvas{display:block;max-width:100%;touch-action:none;border-radius:8px;cursor:crosshair}
 #bnav button[data-dot="1"]::after{content:"";position:absolute;top:8px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--mag)}
 .qact{grid-template-columns:1fr 1fr!important}
+.fab.fabch{right:122px;background:var(--panel);color:var(--mag);border:2px solid var(--mag);box-shadow:0 4px 14px #0002}
+.chmk{width:26px;height:26px;border-radius:50%;background:#e8730c;border:2px solid #fff;display:grid;place-items:center;box-shadow:0 2px 6px #0004}
 .hleg{display:flex;gap:2px;margin-top:8px}.hleg span{flex:1;text-align:center;font:600 11px Barlow,sans-serif;padding:3px 0;border-radius:4px;color:#10222a}
 .cstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0 4px}.cstrip div{text-align:center;font-size:11px;color:var(--mute)}.cstrip b{display:block;margin-top:2px;border-radius:6px;padding:4px 0;font:700 12px 'Barlow Semi Condensed',sans-serif}
 .locbtn{position:absolute;right:10px;bottom:30px;z-index:800;width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--sea);box-shadow:0 2px 8px #0004;cursor:pointer;display:grid;place-items:center}
@@ -273,7 +275,7 @@ html.night .toast{background:#1a0406;color:#f2b8b8}
  aside#sheet{left:auto;right:0;top:62px;bottom:0;width:440px;border-radius:0;transform:none!important;box-shadow:-4px 0 20px #0001;border-left:1px solid var(--line)}
  .grab{display:none}
  .bnav{left:auto;right:0;top:0;bottom:auto;width:440px;height:62px;padding:0;border-top:0;border-bottom:1px solid var(--line);border-left:1px solid var(--line)}
- .fab{position:fixed;top:auto;bottom:28px;right:464px}
+ .fab{position:fixed;top:auto;bottom:28px;right:464px} .fab.fabch{right:590px}
  .leaflet-bottom{bottom:0!important}
  .toast{bottom:24px}
  .timebar{padding-top:10px}
@@ -293,6 +295,7 @@ html.night .toast{background:#1a0406;color:#f2b8b8}
    <button class="locbtn" id="locbtn" title="Me localiser" aria-label="Me localiser" hidden></button></div>
   <aside id="sheet">
     <button class="fab" id="fab" aria-label="Ajouter une prise"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>Prise</span></button>
+    <button class="fab fabch" id="fabch" aria-label="Déclarer une chasse"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M3 9c2-2.5 4-2.5 5 0 1-2.5 3-2.5 5 0M2 17c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/></svg><span>Chasse</span></button>
     <div class="grab" id="grab" aria-hidden="true"><span></span></div>
     <div class="timebar" id="timebar"></div>
     <div class="subnav" id="subnav"></div>
@@ -580,20 +583,22 @@ function suggest(ctx,sp){
 }
 
 /* Indice personnel : ajuste marée et lumière avec la répartition des prises du carnet (≥ 5 prises avec conditions) */
-function personalize(sp,catches,outings){
+function personalize(sp,catches,outings,chasses){
   /* Avec des sorties enregistrées (y compris bredouilles), on raisonne en prises par heure de pêche :
      un créneau où tu pêches beaucoup sans prendre perd du poids. Sans sorties : répartition des prises. */
   const os=(outings||[]).filter(o=>o.eff&&o.eff.length&&(!o.target||!o.target.length||o.target.includes(sp.id)));
   const effH=os.reduce((a,o)=>a+o.eff.length,0),useEff=os.length>=2&&effH>=6;
   const inO=c=>os.some(o=>c.time>=o.start-36e5&&c.time<=o.end+36e5);
-  let cs=(catches||[]).filter(c=>c.species===sp.id&&c.cond);
+  let cs=(catches||[]).filter(c=>c.species===sp.id&&c.cond).map(c=>({...c,w:1}));
+  const ch=(chasses||[]).filter(c=>c.sp===sp.id&&c.cond).map(c=>({...c,w:.5}));cs=cs.concat(ch);
   if(useEff)cs=cs.filter(inO);
-  if(cs.length<(useEff?3:5)) return sp;
-  const blend=(base,key)=>{const n={},E={};Object.keys(base).forEach(k=>{n[k]=0;E[k]=0});cs.forEach(c=>{if(c.cond[key] in n)n[c.cond[key]]++});
+  const W=cs.reduce((a,c)=>a+c.w,0);
+  if(W<(useEff?3:5)) return sp;
+  const blend=(base,key)=>{const n={},E={};Object.keys(base).forEach(k=>{n[k]=0;E[k]=0});cs.forEach(c=>{if(c.cond[key] in n)n[c.cond[key]]+=c.w});
     if(useEff)os.forEach(o=>o.eff.forEach(h=>{if(h[key] in E)E[h[key]]++}));
     const v={};Object.keys(base).forEach(k=>v[k]=useEff?(n[k]+.3)/(E[k]+1):(n[k]+.3));
     const mx=Math.max(...Object.values(v)),w=useEff?.5:.4;const o={};Object.keys(base).forEach(k=>o[k]=+((1-w)*base[k]+w*v[k]/mx).toFixed(3));return o};
-  return {...sp,tide:blend(sp.tide,'tide'),light:blend(sp.light,'light'),personal:cs.length,effort:useEff?effH:0,outings:useEff?os.length:0};
+  return {...sp,tide:blend(sp.tide,'tide'),light:blend(sp.light,'light'),personal:cs.filter(c=>c.w===1).length,chasses:cs.filter(c=>c.w<1).length,effort:useEff?effH:0,outings:useEff?os.length:0};
 }
 
 /* Détection de structures sur une grille bathymétrique (élévation < 0 = eau)
@@ -720,10 +725,11 @@ const overlays={
  'Limites de pêche (Shom)':SHOMW('LIMITES_PECHE_PYR_PNG_3857',17),
  'Aires marines protégées (OFB)':wms('https://wxs.ofb.fr/geoserver/gestion/wms','gestion:ges_omon_amp_ofb_pol_3857_vue',{opacity:.45,attribution:'OFB'}),
  'Mes spots':L.layerGroup(),
- 'Mes prises':L.layerGroup()
+ 'Mes prises':L.layerGroup(),
+ 'Mes chasses':L.layerGroup()
 };
 bases['Carte marine (Shom-IGN)'].addTo(map);
-overlays['Balisage (OpenSeaMap)'].addTo(map);overlays['Épaves et obstructions (Shom)'].addTo(map);overlays['Mes spots'].addTo(map);overlays['Mes prises'].addTo(map);
+overlays['Balisage (OpenSeaMap)'].addTo(map);overlays['Épaves et obstructions (Shom)'].addTo(map);overlays['Mes spots'].addTo(map);overlays['Mes prises'].addTo(map);overlays['Mes chasses'].addTo(map);
 const layerCtl=L.control.layers(bases,overlays,{collapsed:true}).addTo(map);
 map.on('click movestart',()=>layerCtl.collapse());
 L.control.scale({imperial:false}).addTo(map);
@@ -733,10 +739,10 @@ let probe=null;
 /* ---------- État ---------- */
 const S={pt:null,data:null,depth:null,sub:null,sel:'bar',loading:false,spotId:null,perso:true};
 try{S.perso=localStorage.getItem('etale.perso')!=='0'}catch(e){}
-const P=sp=>S.perso?personalize(sp,DB.catches,DB.outings):sp;
+const P=sp=>S.perso?personalize(sp,DB.catches,DB.outings,DB.chasses):sp;
 const BOTTOM_KEY={'Roche':'roche','Sable':'sable','Vase':'vase','Herbier':'biogenique','Épave':'roche','Mixte':'mixte'};
 
-map.on('click',e=>{if(PROF.mode)return profClick(e.latlng);selectPoint(e.latlng.lat,e.latlng.lng);if(NAV.tab!=='cond')showTab('cond');setSnap('peek')});
+map.on('click',e=>{if(CH.pick)return chassePicked(e.latlng);if(PROF.mode)return profClick(e.latlng);selectPoint(e.latlng.lat,e.latlng.lng);if(NAV.tab!=='cond')showTab('cond');setSnap('peek')});
 
 let SANDBOX=false;try{SANDBOX=window.top!==window.self||!/^(https?|file):$/.test(location.protocol)}catch(e){SANDBOX=true}
 const ERDDAP='https://erddap.emodnet.eu/erddap/griddap/bathymetry_dtm_2024.json';
@@ -857,6 +863,7 @@ function setSnap(n){if(innerWidth>=900){SHEET.snap='full';return}SHEET.snap=n;$(
   addEventListener('resize',()=>setSnap(SHEET.snap));
 })();
 $('#fab').onclick=()=>catchForm(null,S.spotId);
+$('#fabch').onclick=()=>chasseStart();
 /* mode nuit */
 try{if(localStorage.getItem('etale.night')==='1')document.documentElement.classList.add('night')}catch(e){}
 $('#nightbtn').onclick=()=>{const on=document.documentElement.classList.toggle('night');$('#nightbtn').classList.toggle('on',on);try{localStorage.setItem('etale.night',on?'1':'0')}catch(e){}toast(on?'Mode nuit : lumière rouge, préserve ta vision nocturne':'Mode jour')};
@@ -1274,6 +1281,7 @@ function renderLog(){
    ${c.food&&c.food.length?`<div class="sub">Estomac : ${c.food.map(esc).join(', ')}</div>`:''}
    ${c.cond?`<div class="sub">${condLine(c.cond)}</div>`:''}</div>
    <div class="row" style="gap:4px;flex-direction:column"><button class="btn sm" data-ed="${c.id}">Modifier</button><button class="btn sm" data-shc="${c.id}">Partager</button></div></div>`).join(''):'<p class="sub">Aucune prise pour l\'instant. Clique un point ou un spot puis « Ajouter une prise ».</p>'}</div>
+  ${chassesLogHTML()}
   ${outingsHTML()}
   <h3>Spots</h3>
   <div class="list">${DB.spots.length?DB.spots.map(s=>`<div class="it"><span class="ph" style="background:var(--sea2);color:var(--sea);font-weight:700">${esc((s.bottom||'?').slice(0,6))}</span>
@@ -1294,7 +1302,7 @@ function renderLog(){
   $('#exp').onclick=exportData;$('#imp').onchange=importData;
   el.querySelectorAll('[data-shc]').forEach(b=>b.onclick=()=>shareCatch(DB.catches.find(c=>c.id===b.dataset.shc)));
   const sa=$('#shAll');if(sa)sa.onclick=()=>shareSpots(DB.spots);
-  $('#sonImp').onchange=sonarImport;outingsBind(el);
+  $('#sonImp').onchange=sonarImport;outingsBind(el);chassesLogBind(el);
   el.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>sonarShow(b.dataset.sv));
   el.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>sonarDel(b.dataset.sd,b));
 }
@@ -1400,7 +1408,7 @@ async function importData(e){
   try{const j=JSON.parse(await file.text());if(!Array.isArray(j.spots)||!Array.isArray(j.catches))throw 0;
     const ids=new Set(DB.spots.map(s=>s.id)),cids=new Set(DB.catches.map(c=>c.id));
     j.spots.forEach(s=>{if(!ids.has(s.id))DB.spots.push(s)});j.catches.forEach(c=>{if(!cids.has(c.id))DB.catches.push(c)});
-    for(const k of ['tracks','sonar','outings'])if(Array.isArray(j[k])){DB[k]=DB[k]||[];const has=new Set(DB[k].map(x=>x.id));j[k].forEach(x=>{if(!has.has(x.id))DB[k].push(x)})}
+    for(const k of ['tracks','sonar','outings','chasses'])if(Array.isArray(j[k])){DB[k]=DB[k]||[];const has=new Set(DB[k].map(x=>x.id));j[k].forEach(x=>{if(!has.has(x.id))DB[k].push(x)})}
     for(const [k,v] of Object.entries(j.photos||{}))await idb.set(k,v).catch(()=>{});
     save();drawMarkers();renderLog();toast('Import terminé')}catch(err){toast('Fichier non reconnu')}
 }
@@ -1408,7 +1416,7 @@ async function importData(e){
 /* ---------- Statistiques ---------- */
 function renderStats(){
   const el=$('#p-stats'),cs=DB.catches;
-  if(!cs.length){el.innerHTML=`<div class="empty">${emptyArt}<h2>Tes statistiques</h2><p>Dès les premières prises, tu verras ici tes espèces, tailles, contenus stomacaux et les conditions qui te réussissent.</p></div>`;return}
+  if(!cs.length){el.innerHTML=`<div class="empty">${emptyArt}<h2>Tes statistiques</h2><p>Dès les premières prises, tu verras ici tes espèces, tailles, contenus stomacaux et les conditions qui te réussissent.</p></div>`+chassesStats(CH.filter);chassesStatsBind(el,renderStats);return}
   const by={};cs.forEach(c=>{const k=c.species==='autre'?(c.other||'Autre'):spName(c.species);(by[k]=by[k]||[]).push(c)});
   const sp=Object.entries(by).sort((a,b)=>b[1].length-a[1].length),max=sp[0][1].length;
   const tally=(arr,fn)=>{const t={};arr.forEach(c=>{[].concat(fn(c)||[]).forEach(v=>{if(v!=null&&v!=='')t[v]=(t[v]||0)+1})});return Object.entries(t).sort((a,b)=>b[1]-a[1])};
@@ -1426,9 +1434,11 @@ function renderStats(){
     const ctx=t.slice(0,4).map(([l])=>{const a=wl.filter(c=>nl(c.lure)===l&&c.cond);if(a.length<2)return '';const L1=tally(a,c=>({aube:'aube',jour:'jour',crepuscule:'crépuscule',nuit:'nuit'})[c.cond.light])[0],T1=tally(a,c=>({montant:'à la montante',descendant:'à la descente',haute:'à l\'étale haute',basse:'à l\'étale basse'})[c.cond.tide])[0];return `<div class="sub">${esc(l)} : surtout ${L1?esc(L1[0]):''}${T1?', '+esc(T1[0]):''}</div>`}).join('');
     return bars(t.slice(0,8),wl.length)+'<div style="margin-top:8px">'+best+'</div>'+(ctx?'<div style="margin-top:6px">'+ctx+'</div>':'')})()}
   ${outingStats()}
+  ${chassesStats(CH.filter)}
   <h3>Indice personnel</h3>
   <label class="row" style="gap:8px"><input type="checkbox" id="perso" ${S.perso?'checked':''} style="width:20px;height:20px"> Ajuster l'indice avec mes prises</label>
-  <p class="note">Dès 5 prises d'une espèce avec conditions enregistrées, ses préférences de marée et de lumière sont ajustées à 40 % sur ta répartition réelle (par exemple, si tes bars sortent surtout au crépuscule en début de montant, ces créneaux pèsent plus). Avec au moins 2 sorties enregistrées (bredouilles comprises), le calcul se fait en prises par heure de pêche : un créneau où tu pêches souvent sans rien prendre perd du poids. Espèces concernées : ${SPECIES.map(P).filter(x=>x.personal).map(x=>esc(x.name)+' ('+x.personal+' prises'+(x.effort?', '+x.effort+' h de pêche':'')+')').join(', ')||'aucune pour l\'instant'}.</p>`;
+  <p class="note">Dès 5 prises d'une espèce avec conditions enregistrées, ses préférences de marée et de lumière sont ajustées à 40 % sur ta répartition réelle (par exemple, si tes bars sortent surtout au crépuscule en début de montant, ces créneaux pèsent plus). Une chasse observée compte pour une demi-prise. Avec au moins 2 sorties enregistrées (bredouilles comprises), le calcul se fait en prises par heure de pêche : un créneau où tu pêches souvent sans rien prendre perd du poids. Espèces concernées : ${SPECIES.map(P).filter(x=>x.personal).map(x=>esc(x.name)+' ('+x.personal+' prises'+(x.chasses?', '+x.chasses+' chasses':'')+(x.effort?', '+x.effort+' h de pêche':'')+')').join(', ')||'aucune pour l\'instant'}.</p>`;
+  chassesStatsBind(el,renderStats);
   $('#perso').onchange=e=>{S.perso=e.target.checked;try{localStorage.setItem('etale.perso',S.perso?'1':'0')}catch(err){}condCache.clear();renderWin();renderCond()};
 }
 
@@ -2011,7 +2021,7 @@ async function outEffort(o){
   if(near&&o.start>=S.data.hours[0].t&&o.end<=S.data.hours[S.data.hours.length-1].t)D=S.data;
   else if(Date.now()-o.start<90*864e5){const d=x=>new Date(x).toISOString().slice(0,10);try{D=await fetchConditions(o.lat,o.lon,`start_date=${d(o.start-864e5)}&end_date=${d(o.end+864e5)}`)}catch(e){}}
   if(!D)return;
-  o.eff=D.hours.filter(h=>h.t>=o.start-18e5&&h.t<o.end).map(h=>({tide:h.tide&&h.tide.phase,light:h.light,coef:h.tide&&h.tide.coef}));
+  o.eff=D.hours.filter(h=>h.t>=o.start-18e5&&h.t<o.end).map(h=>({tide:h.tide&&h.tide.phase,light:h.light,coef:h.tide&&h.tide.coef,rel:h.tide?h.tide.rel:null,wind:h.wind}));
   save();
 }
 function outingForm(o,after,forceNew){
@@ -2066,7 +2076,7 @@ function outingsHTML(){
 function outingsBind(el){
   $('#nO').onclick=()=>outingForm(null);
   el.querySelectorAll('[data-oe]').forEach(b=>b.onclick=()=>outingForm(DB.outings.find(o=>o.id===b.dataset.oe)));
-  (DB.outings||[]).filter(o=>!o.eff).slice(0,3).forEach(o=>outEffort(o));
+  (DB.outings||[]).filter(o=>!o.eff||(o.eff.length&&o.eff[0].rel===undefined)).slice(0,3).forEach(o=>{delete o.eff;outEffort(o)});
 }
 function outingStats(){
   const os=DB.outings||[];if(!os.length)return '';
@@ -2126,6 +2136,96 @@ function heatHTML(){
   <p class="note" style="margin-top:6px">Colore la mer selon la qualité du poste pour l'espèce choisie : profondeur, relief, nature du fond et épaves pour chaque secteur (maille d'environ 100 m). L'opacité et l'indice suivent les conditions (marée, lumière, houle, vent, saison) à l'heure du curseur. Plus c'est chaud, plus c'est prometteur.</p>`;
 }
 function heatBind(){const g=$('#hgo');if(g)g.onclick=heatRun;const o=$('#hoff');if(o)o.onclick=heatOff;}
+
+/* ---------- Chasses observées ---------- */
+const CH_SP=[['bar','Bar'],['maquereau','Maquereau'],['lieu','Lieu'],['thon','Thon'],['bonite','Bonite'],['orphie','Orphie'],['inconnu','Je ne sais pas']];
+const CH_SIZE=[['petite','Petite'],['moyenne','Moyenne'],['grosse','Grosse']];
+const CH_BIRDS=[['oui','Oiseaux'],['non','Sans oiseaux']];
+const CH_DIR=['N','NE','E','SE','S','SO','O','NO','sur place'];
+const CH_DUR=[['court','< 2 min'],['moyen','2–10 min'],['long','> 10 min']];
+const chName=id=>(CH_SP.find(x=>x[0]===id)||[0,spName(id)])[1];
+const CH={pick:false,draft:null};
+const chIcon=L.divIcon({className:'',html:'<div class="chmk"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"><path d="M3 9c2-2.5 4-2.5 5 0 1-2.5 3-2.5 5 0M2 17c2 1.5 4 1.5 6 0s4-1.5 6 0 4 1.5 6 0"/></svg></div>',iconSize:[26,26],iconAnchor:[13,13]});
+function drawChasses(){
+  const g=overlays['Mes chasses'];if(!g)return;g.clearLayers();
+  (DB.chasses||[]).forEach(c=>L.marker([c.lat,c.lon],{icon:chIcon,keyboard:false}).bindTooltip(`Chasse${c.sp&&c.sp!=='inconnu'?' de '+esc(chName(c.sp).toLowerCase()):''} · ${fDT(c.time)}${c.cond&&c.cond.tideRel!=null?' · PM'+(c.cond.tideRel>=0?'+':'')+c.cond.tideRel+' h':''}${c.cond&&c.cond.coef?' · coef '+c.cond.coef:''}`).on('click',ev=>{L.DomEvent.stopPropagation(ev);chasseForm(c)}).addTo(g));
+}
+function chasseStart(){
+  const fresh=ME.lat!=null;
+  chasseForm(null,fresh?{lat:ME.lat,lon:ME.lon,mode:'me'}:S.pt?{lat:S.pt.lat,lon:S.pt.lon,mode:'pt'}:null);
+  if(!fresh&&ME.watch==null)locate();
+}
+function chasseForm(c,pos){
+  const isNew=!c;
+  const d=CH.draft||(c?{...c}:{id:uid(),time:Date.now(),sp:S.sel&&CH_SP.some(x=>x[0]===S.sel)?S.sel:'inconnu',size:null,birds:null,dir:null,dur:null,notes:''});
+  if(pos){d.lat=pos.lat;d.lon=pos.lon;d.mode=pos.mode}
+  CH.draft=null;
+  const chips=(name,opts,val)=>`<div class="row" data-ch="${name}">${opts.map(o=>{const [k,l]=Array.isArray(o)?o:[o,o];return `<button type="button" class="chip" data-v="${esc(k)}" aria-pressed="${val===k}">${esc(l)}</button>`}).join('')}</div>`;
+  const dist=d.lat!=null&&ME.lat!=null?hav({lat:ME.lat,lng:ME.lon},{lat:d.lat,lng:d.lon}):null;
+  openModal(`<h2>${isNew?'Chasse observée':'Chasse du '+fD(d.time)}</h2>
+  <div class="seacard"><div class="sub">Où ?</div><div><b>${d.lat==null?'Position pas encore choisie':d.mode==='me'?'Ma position':d.mode==='pt'?'Point sélectionné':'Point choisi sur la carte'}</b>${d.lat!=null?` <span class="sub">${posTxt(d.lat,d.lon)}${dist!=null&&dist>30?' · à '+fDist(dist)+' de moi':''}</span>`:''}</div>
+   <div class="row" style="margin-top:8px"><button type="button" class="btn sm" id="chMe">Ma position</button><button type="button" class="btn sm" id="chPick">Toucher la carte</button></div></div>
+  <form class="form" id="chf">
+   <label class="full">Quand<input name="time" type="datetime-local" value="${localISO(d.time)}"></label>
+   <div class="full"><div class="sub">Espèce supposée</div>${chips('sp',CH_SP,d.sp)}</div>
+   <div class="full"><div class="sub">Taille de la chasse</div>${chips('size',CH_SIZE,d.size)}</div>
+   <div class="full"><div class="sub">Oiseaux</div>${chips('birds',CH_BIRDS,d.birds)}</div>
+   <div class="full"><div class="sub">Déplacement vers</div>${chips('dir',CH_DIR,d.dir)}</div>
+   <div class="full"><div class="sub">Durée</div>${chips('dur',CH_DUR,d.dur)}</div>
+   <label class="full">Notes<input name="notes" value="${esc(d.notes||'')}" placeholder="ex. lançons en surface, fous de Bassan"></label>
+   <div class="full row" style="justify-content:space-between">${isNew?'<span></span>':'<button type="button" class="btn" id="chDel">Supprimer</button>'}<div class="row"><button type="button" class="btn" data-x>Annuler</button><button class="btn pri" ${d.lat==null?'disabled':''}>Enregistrer</button></div></div></form>
+  <p class="note">Tout est facultatif sauf la position. Marée, coefficient, lumière, vent, houle, eau et pression sont ajoutés automatiquement.</p>`);
+  const f=$('#chf');
+  const read=()=>{f.querySelectorAll('[data-ch]').forEach(r=>{const b=r.querySelector('[aria-pressed=true]');d[r.dataset.ch]=b?b.dataset.v:null});d.time=new Date(f.time.value).getTime()||d.time;d.notes=f.notes.value};
+  f.querySelectorAll('[data-ch]').forEach(r=>r.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{const on=b.getAttribute('aria-pressed')==='true';r.querySelectorAll('.chip').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed',!on)}));
+  $('#chMe').onclick=()=>{read();if(ME.lat==null){locate();toast('Recherche de ta position…');CH.draft=d;setTimeout(()=>{if(ME.lat!=null)chasseForm(isNew?null:c,{lat:ME.lat,lon:ME.lon,mode:'me'});else{CH.draft=d;chasseForm(isNew?null:c)}},2500);return}chasseForm(isNew?null:c,{lat:ME.lat,lon:ME.lon,mode:'me'})};
+  $('#chPick').onclick=()=>{read();CH.draft=d;CH.pick={c:isNew?null:c};closeModal();setSnap('mini');toast('Touche la carte à l\'endroit de la chasse')};
+  f.onsubmit=async e=>{e.preventDefault();read();if(d.lat==null)return;d.sp=d.sp||'inconnu';
+    const old=c&&c.time;const tgt=c||d;Object.assign(tgt,d);delete tgt.mode;
+    DB.chasses=DB.chasses||[];if(isNew)DB.chasses.push(tgt);save();closeModal();drawChasses();
+    toast('Chasse enregistrée');if(NAV.tab==='log')renderLog();
+    if(!tgt.cond||old!==tgt.time){const k=await snapshot(tgt.lat,tgt.lon,tgt.time);if(k){tgt.cond=k;save();drawChasses();condCache.clear()}}};
+  const del=$('#chDel');if(del)del.onclick=()=>{if(!del.dataset.c){del.dataset.c=1;del.textContent='Confirmer';del.classList.add('mag');return}DB.chasses=DB.chasses.filter(x=>x.id!==c.id);save();closeModal();drawChasses();if(NAV.tab==='log')renderLog()};
+}
+function chassePicked(ll){const p=CH.pick;CH.pick=false;chasseForm(p.c,{lat:ll.lat,lon:ll.lng,mode:'map'})}
+
+function chassesLogHTML(){
+  const cs=[...(DB.chasses||[])].sort((a,b)=>b.time-a.time);
+  return `<h3>Chasses observées</h3><div class="row" style="margin-bottom:6px"><button class="btn sm" id="nCh">+ Chasse</button></div>
+  <div class="list">${cs.slice(0,30).map(c=>`<div class="it" style="grid-template-columns:minmax(0,1fr) auto"><div><div class="t">${fDT(c.time)} · ${esc(chName(c.sp||'inconnu'))}${c.size?' · '+esc(c.size):''}${c.birds==='oui'?' · oiseaux':''}</div>
+   <div class="sub">${c.cond?`${c.cond.tideRel!=null?'PM'+(c.cond.tideRel>=0?'+':'')+c.cond.tideRel+' h · ':''}${c.cond.coef?'coef '+c.cond.coef+' · ':''}${condLine(c.cond)}`:'conditions non disponibles'}</div></div><button class="btn sm" data-che="${c.id}">Voir</button></div>`).join('')||'<p class="sub">Aucune chasse notée. Le bouton « Chasse » au-dessus du panneau sert à en déclarer une en deux gestes.</p>'}</div>`;
+}
+function chassesLogBind(el){$('#nCh').onclick=chasseStart;el.querySelectorAll('[data-che]').forEach(b=>b.onclick=()=>{const c=DB.chasses.find(x=>x.id===b.dataset.che);map.setView([c.lat,c.lon],Math.max(map.getZoom(),13));chasseForm(c)})}
+
+/* Statistiques : rapportées aux heures passées sur l'eau quand les sorties le permettent */
+const CH_BINS={
+  rel:{lab:'Moment de la marée',f:c=>c.rel==null?null:c.rel<=-4?'PM −6 à −4 h':c.rel<=-2?'PM −4 à −2 h':c.rel<=0?'PM −2 h à PM':c.rel<=2?'PM à +2 h':c.rel<=4?'PM +2 à +4 h':'PM +4 à +6 h',order:['PM −6 à −4 h','PM −4 à −2 h','PM −2 h à PM','PM à +2 h','PM +2 à +4 h','PM +4 à +6 h']},
+  coef:{lab:'Coefficient',f:c=>c.coef==null?null:c.coef<45?'< 45':c.coef<70?'45 à 70':c.coef<95?'70 à 95':'95 et plus',order:['< 45','45 à 70','70 à 95','95 et plus']},
+  light:{lab:'Lumière',f:c=>c.light?({aube:'Aube',jour:'Jour',crepuscule:'Crépuscule',nuit:'Nuit'})[c.light]:null,order:['Aube','Jour','Crépuscule','Nuit']},
+  wind:{lab:'Vent',f:c=>c.wind==null?null:c.wind<10?'< 10 km/h':c.wind<20?'10 à 20 km/h':c.wind<30?'20 à 30 km/h':'30 km/h et plus',order:['< 10 km/h','10 à 20 km/h','20 à 30 km/h','30 km/h et plus']}
+};
+function chassesStats(filter){
+  let all=(DB.chasses||[]).filter(c=>c.cond&&(!filter||(c.sp||'inconnu')===filter));
+  const tot=(DB.chasses||[]).length;if(!tot)return `<h3>Chasses</h3><p class="sub">Déclare les chasses que tu vois (bouton « Chasse ») : avec une quinzaine d'observations, l'app fait ressortir les marées, coefficients, lumières et vents où elles reviennent.</p>`;
+  const sps=[...new Set((DB.chasses||[]).map(c=>c.sp||'inconnu'))];
+  const effH=(DB.outings||[]).flatMap(o=>o.eff||[]).filter(h=>h.rel!==undefined);
+  const inO=c=>(DB.outings||[]).some(o=>o.eff&&c.time>=o.start-36e5&&c.time<=o.end+36e5);
+  const onWater=all.filter(inO),useEff=effH.length>=10&&onWater.length>=5;if(useEff)all=onWater;
+  const rows=k=>{const B=CH_BINS[k],n={},E={};B.order.forEach(x=>{n[x]=0;E[x]=0});
+    all.forEach(c=>{const v=B.f({...c.cond,rel:c.cond.tideRel});if(v in n)n[v]++});
+    if(useEff)effH.forEach(h=>{const v=B.f(h);if(v in E)E[v]++});
+    const val=x=>useEff?(E[x]>=2?n[x]/E[x]*10:null):n[x];const vs=B.order.map(val).filter(v=>v!=null),mx=Math.max(1e-9,...vs);
+    return {html:`<div class="sub" style="margin-top:8px"><b>${B.lab}</b></div>`+B.order.map(x=>{const v=val(x);return `<div class="statrow"><span>${x}</span><div class="meter"><b style="width:${v==null?0:Math.round(v/mx*100)}%"></b></div><span class="num">${v==null?'—':useEff?r1(v):v}</span></div>`}).join(''),
+      top:B.order.filter(x=>val(x)!=null).sort((a,b)=>val(b)-val(a))[0],share:all.length?Math.round(n[B.order.filter(x=>val(x)!=null).sort((a,b)=>val(b)-val(a))[0]]/all.length*100):0}};
+  const R=Object.keys(CH_BINS).map(rows);
+  const few=all.length<15;
+  return `<h3>Chasses</h3>
+  <div class="row" id="chFilt"><button class="chip" data-chf="" aria-pressed="${!filter}">Toutes (${tot})</button>${sps.map(s=>`<button class="chip" data-chf="${s}" aria-pressed="${filter===s}">${esc(chName(s))} (${(DB.chasses||[]).filter(c=>(c.sp||'inconnu')===s).length})</button>`).join('')}</div>
+  ${all.length?`<p class="sub" style="margin-top:8px">${few?`<b>Encore ${15-all.length} chasse${15-all.length>1?'s':''} pour des tendances fiables.</b> `:''}Le plus souvent : ${R.map((r,i)=>r.top?`${Object.values(CH_BINS)[i].lab.toLowerCase()} <b>${i===2?r.top.toLowerCase():r.top}</b>`:'').filter(Boolean).join(', ')}.</p>
+  ${R.map(r=>r.html).join('')}
+  <p class="note">${useEff?`Chiffres en chasses pour 10 heures passées sur l'eau dans chaque situation (${effH.length} h de sorties enregistrées, ${all.length} chasses vues pendant ces sorties) : ça corrige le fait que tu ne vois des chasses que quand tu es dehors. « — » : moins de 2 h passées sur l'eau dans cette situation.`:`Chiffres bruts : enregistre tes sorties (traces ou « + Sortie » dans le carnet) pour les rapporter au temps passé sur l'eau, sinon les tendances reflètent surtout tes horaires de sortie.`}</p>`:'<p class="sub">Pas encore de conditions disponibles pour ces chasses.</p>'}`;
+}
+function chassesStatsBind(el,rerender){el.querySelectorAll('[data-chf]').forEach(b=>b.onclick=()=>{CH.filter=b.dataset.chf||null;rerender()})}
 
 /* ---------- Bandeau de cartes ---------- */
 const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Plan','Plan (IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],
@@ -2284,7 +2384,7 @@ const LEGENDS={
   ${sw('linear-gradient(90deg,#d0021b 50%,#fff 50%)','<b>Eaux saines</b> (rouge et blanc) : chenal ou atterrissage.')}
   ${sw('#f2c200','<b>Spéciale</b> (jaune) : zone particulière (pêche, plongée, câbles, travaux).')}
   ${sw('#c0136c','<b>Feux</b> : secteurs colorés (blanc, rouge, vert) visibles la nuit.','dot')}`},
- 'Mes spots':{title:'Mes spots et prises',html:`${sw('#c0136c','Épingle magenta : un de tes spots enregistrés','dot')}${sw('#0a5d78','Point bleu : une prise enregistrée hors spot','dot')}${sw('#1a73e8','Point bleu cerclé : ta position','dot')}`}
+ 'Mes spots':{title:'Mes spots et prises',html:`${sw('#c0136c','Épingle magenta : un de tes spots enregistrés','dot')}${sw('#0a5d78','Point bleu : une prise enregistrée hors spot','dot')}${sw('#1a73e8','Point bleu cerclé : ta position','dot')}${sw('#e8730c','Rond orange (vagues) : une chasse que tu as observée','dot')}`}
 };
 function showLegend(){
   const items=[];
@@ -2416,7 +2516,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceW
 addEventListener('offline',()=>toast('Hors ligne : dernières données enregistrées affichées'));addEventListener('online',()=>toast('De nouveau en ligne'));
 if(SANDBOX){const b=document.createElement('div');b.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:4000;background:#c0136c;color:#fff;padding:12px 16px;border-radius:10px;font-weight:500;box-shadow:0 8px 24px #0005';
   b.innerHTML='Cet aperçu bloque les connexions (météo, recherche, profondeurs). Télécharge le fichier <b>etale.html</b> puis ouvre-le en double-cliquant dessus : il s\'ouvrira dans ton navigateur (Chrome, Edge, Firefox ou Safari).';document.body.appendChild(b)}
-drawMarkers();renderCond();renderWin();renderLog();
+drawMarkers();drawChasses();renderCond();renderWin();renderLog();
 {const cur=lsGet('etale.trk.cur',null);if(cur&&cur.pts){trkStart(cur);toast('Enregistrement de la trace repris')}}
 readSharedSpots();addEventListener('hashchange',readSharedSpots);renderHud();
 try{const l=JSON.parse(localStorage.getItem('etale.last'));if(l){map.setView([l.lat,l.lon],10);selectPoint(l.lat,l.lon)}}catch(e){}

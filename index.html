@@ -961,7 +961,7 @@ function renderCond(){
   el.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>viewAs(b.dataset.view));
   $('#bSpot').onclick=()=>spotForm(S.spotId?DB.spots.find(s=>s.id===S.spotId):null);
   $('#bShare').onclick=()=>showTab('win',{snap:'full'});
-  placeSectionBind();
+  placeSectionBind();crossBind();
   $('#bGo').onclick=()=>{const sp=S.spotId&&DB.spots.find(x=>x.id===S.spotId);navTo({lat:S.pt.lat,lng:S.pt.lon,name:sp?sp.name:'point sélectionné'})};
   $('#bSh').onclick=()=>shareSpots([DB.spots.find(x=>x.id===S.spotId)]);
   el.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{S.sel=b.dataset.sp;showTab('win');renderWin()});
@@ -2312,7 +2312,10 @@ function chassesStats(filter){
 function chassesStatsBind(el,rerender){el.querySelectorAll('[data-chf]').forEach(b=>b.onclick=()=>{CH.filter=b.dataset.chf||null;rerender()})}
 
 /* ---------- Coupe du fond : deux profils en croix centrés sur le point ---------- */
-const CROSS_R=600;           // demi-longueur des profils (m)
+const CROSS_R=600;           // demi-longueur téléchargée (m)
+let XR=+(localStorage.getItem('etale.xr')||50); // demi-longueur affichée (m)
+const XR_OPTS=[50,150,300,600];
+const mTxt=m=>m>=1000?String(m/1000).replace('.',',')+' km':m+' m';
 let crossLayer=null;
 async function crossFetch(lat,lon){
   const dl=CROSS_R/111320,dn=dl/Math.cos(lat*Math.PI/180);
@@ -2323,32 +2326,33 @@ async function crossFetch(lat,lon){
 function crossDraw(){
   if(crossLayer){map.removeLayer(crossLayer);crossLayer=null}
   const X=S.cross;if(!X||NAV.tab!=='cond')return;
-  const dl=CROSS_R/111320,dn=dl/Math.cos(X.lat*Math.PI/180),o={interactive:false,weight:2.5,opacity:.9};
+  const dl=XR/111320,dn=dl/Math.cos(X.lat*Math.PI/180),o={interactive:false,weight:2.5,opacity:.9};
   crossLayer=L.layerGroup([L.polyline([[X.lat-dl,X.lon],[X.lat+dl,X.lon]],{...o,color:'#0a5d78'}),L.polyline([[X.lat,X.lon-dn],[X.lat,X.lon+dn]],{...o,color:'#c0136c',dashArray:'6 5'})]).addTo(map);
 }
 /* points (distance au centre en m, altitude en m : négatif = sous l'eau) */
 function crossPts(arr,len){const N=arr.length;return arr.map((v,i)=>v==null?null:[(i/(N-1)-.5)*len,+v]).filter(Boolean)}
 function crossRead(X){
-  const P=[crossPts(X.A,X.len),crossPts(X.B,X.len)];if(!P[0].length&&!P[1].length)return null;
+  const P=[crossPts(X.A,X.len),crossPts(X.B,X.len)].map(ps=>ps.filter(p=>Math.abs(p[0])<=XR));if(!P[0].length&&!P[1].length)return null;
   const avg=(ps,a,b)=>{const v=ps.filter(p=>p[0]>=a&&p[0]<=b).map(p=>p[1]);return v.length?v.reduce((x,y)=>x+y,0)/v.length:null};
-  const c=avg(P[0].concat(P[1]),-40,40);
-  const sides=[[P[0],-400,-150,'sud'],[P[0],150,400,'nord'],[P[1],-400,-150,'ouest'],[P[1],150,400,'est']].map(([ps,a,b,n])=>({n,v:avg(ps,a,b)})).filter(x=>x.v!=null);
+  const cw=Math.max(8,XR*.07),sa=XR*.3,sb=XR*.75,step=Math.max(15,Math.round(XR/6));
+  const c=avg(P[0].concat(P[1]),-cw,cw);
+  const sides=[[P[0],-sb,-sa,'sud'],[P[0],sa,sb,'nord'],[P[1],-sb,-sa,'ouest'],[P[1],sa,sb,'est']].map(([ps,a,b,n])=>({n,v:avg(ps,a,b)})).filter(x=>x.v!=null);
   let grad={g:0};
-  P.forEach((ps,k)=>{for(const p of ps){if(Math.abs(p[0])>350)continue;const q=ps.find(x=>x[0]>=p[0]+100);if(!q)continue;const g=q[1]-p[1];if(Math.abs(g)>Math.abs(grad.g))grad={g,k,from:p[1],to:q[1],dir:k?(g<0?'est':'ouest'):(g<0?'nord':'sud'),at:Math.round((p[0]+q[0])/2)}}});
+  P.forEach((ps,k)=>{for(const p of ps){if(Math.abs(p[0])>XR*.6)continue;const q=ps.find(x=>x[0]>=p[0]+step);if(!q)continue;const g=q[1]-p[1];if(Math.abs(g)>Math.abs(grad.g))grad={g,k,from:p[1],to:q[1],dir:k?(g<0?'est':'ouest'):(g<0?'nord':'sud'),at:Math.round((p[0]+q[0])/2)}}});
   const all=P[0].concat(P[1]).map(p=>p[1]),mn=Math.min(...all),mx=Math.max(...all);
-  return {P,c,sides,grad,mn,mx};
+  return {P,c,sides,grad,mn,mx,sa,sb,step};
 }
 const dep=v=>v>=.3?`découvre de ${r1(v)} m`:v>-.3?`à fleur d'eau`:`${r1(-v)} m`;
-const kmTxt=()=>String(CROSS_R*2/1000).replace('.',',')+' km';
+const kmTxt=()=>mTxt(XR*2);
 function crossText(R){
   if(!R||R.c==null)return '';const out=[];
   const hi=Math.max(...R.sides.map(s=>s.v)),lo=Math.min(...R.sides.map(s=>s.v));
-  if(R.sides.length>=3&&R.c-hi>=1)out.push(`<b>Tête de roche ou haut-fond</b> : le point est ${r1(R.c-hi)} m moins profond que tout autour (${dep(R.c)} au point, ${Math.abs(hi-lo)<.3?dep(hi):dep(hi)+' à '+dep(lo)} à 150–400 m autour).`);
+  if(R.sides.length>=3&&R.c-hi>=1)out.push(`<b>Tête de roche ou haut-fond</b> : le point est ${r1(R.c-hi)} m moins profond que tout autour (${dep(R.c)} au point, ${Math.abs(hi-lo)<.3?dep(hi):dep(hi)+' à '+dep(lo)} à ${Math.round(R.sa)}–${Math.round(R.sb)} m autour).`);
   else if(R.sides.length>=3&&lo-R.c>=1)out.push(`<b>Creux ou fosse</b> : le point est ${r1(lo-R.c)} m plus profond que les alentours.`);
   const g=Math.abs(R.grad.g);
   const vers={nord:'vers le nord',sud:'vers le sud',est:"vers l'est",ouest:"vers l'ouest"};
   const rock=out.length&&out[0].includes('Tête');
-  if(g>=1.5&&!(rock&&Math.abs(R.grad.at)<250)){const G=R.grad,pos=G.at>=0?(G.k?"à l'est":'au nord'):(G.k?"à l'ouest":'au sud');out.push(`<b>Cassure</b> : le fond passe de ${dep(G.from)} à ${dep(G.to)} en 100 m ${vers[G.dir]} (à ${Math.abs(G.at)} m ${pos} du point).`)}
+  if(g>=.5&&g*100/R.step>=1.5&&!(rock&&Math.abs(R.grad.at)<XR*.4)){const G=R.grad,pos=G.at>=0?(G.k?"à l'est":'au nord'):(G.k?"à l'ouest":'au sud');out.push(`<b>Cassure</b> : le fond passe de ${dep(G.from)} à ${dep(G.to)} en ${R.step} m ${vers[G.dir]} (à ${Math.abs(G.at)} m ${pos} du point).`)}
   if(!out.length){if(R.mx-R.mn<1)out.push(`<b>Fond plat</b> : moins de 1 m de différence sur ${kmTxt()}. Sans structure, le poisson y passe plus qu'il ne s'y tient.`);
     else{const d=R.sides.slice().sort((a,b)=>a.v-b.v)[0];out.push(`<b>Pente douce</b> : de ${dep(R.c)} au point à ${dep(d.v)} ${({nord:'vers le nord',sud:'vers le sud',est:"vers l'est",ouest:"vers l'ouest"})[d.n]}.`)}}
   return out.map(t=>`<p style="margin:6px 0">${t}</p>`).join('');
@@ -2356,7 +2360,7 @@ function crossText(R){
 function crossSVG(R){
   const W=340,H=162,x0=34,x1=334,y0=10,y1=122;
   const top=Math.max(1,R.mx+.5),bot=Math.min(-2,R.mn-.5);
-  const sx=d=>x0+(d/CROSS_R+1)/2*(x1-x0),sy=v=>y0+(top-v)/(top-bot)*(y1-y0);
+  const sx=d=>x0+(d/XR+1)/2*(x1-x0),sy=v=>y0+(top-v)/(top-bot)*(y1-y0);
   const thin=ps=>{const k=Math.max(1,Math.floor(ps.length/160));return ps.filter((_,i)=>i%k===0||i===ps.length-1)};
   const path=ps=>thin(ps).map((p,i)=>(i?'L':'M')+sx(p[0]).toFixed(1)+' '+sy(p[1]).toFixed(1)).join('');
   const area=ps=>{const t=thin(ps);return t.length?path(t)+`L${sx(t[t.length-1][0]).toFixed(1)} ${y1}L${sx(t[0][0]).toFixed(1)} ${y1}Z`:''};
@@ -2369,7 +2373,7 @@ function crossSVG(R){
    <path d="${path(R.P[0])}" fill="none" stroke="#0a5d78" stroke-width="2.2"/>
    <path d="${path(R.P[1])}" fill="none" stroke="#c0136c" stroke-width="2" stroke-dasharray="5 4"/>
    ${ticks.map(v=>`<text x="${x0-4}" y="${(sy(v)+3.5).toFixed(1)}" text-anchor="end" font-size="9.5" fill="var(--mute)">${v===0?'0':(-v)+' m'}</text>`).join('')}
-   ${[-CROSS_R,-CROSS_R/2,0,CROSS_R/2,CROSS_R].map(d=>`<text x="${sx(d)}" y="${H-22}" text-anchor="${d===-CROSS_R?'start':d===CROSS_R?'end':'middle'}" font-size="9.5" fill="var(--mute)">${d===0?'point':(d>0?'+':'−')+Math.abs(d)+' m'}</text>`).join('')}
+   ${[-XR,-XR/2,0,XR/2,XR].map(d=>`<text x="${sx(d)}" y="${H-22}" text-anchor="${d===-XR?'start':d===XR?'end':'middle'}" font-size="9.5" fill="var(--mute)">${d===0?'point':(d>0?'+':'−')+Math.abs(d)+' m'}</text>`).join('')}
    <text x="${x0}" y="${H-4}" font-size="9.5" fill="#0a5d78">━ sud → nord</text><text x="${x1}" y="${H-4}" text-anchor="end" font-size="9.5" fill="#c0136c">┅ ouest → est</text>
   </svg>`;
 }
@@ -2378,9 +2382,11 @@ function crossHTML(){
   if(X===undefined)return '<p class="sub"><span class="spin"></span> Lecture du relief…</p>';
   if(!X)return '<p class="sub">Relief indisponible ici pour le moment (EMODnet).</p>';
   const R=crossRead(X);if(!R)return '<p class="sub">Pas de données de profondeur à cet endroit.</p>';
-  return `${crossSVG(R)}${crossText(R)}${S.subInfo&&S.subInfo.txt?`<p class="sub" style="margin:4px 0">Nature du fond : <b>${esc(S.subInfo.txt)}</b>${S.subInfo.src?' ('+esc(S.subInfo.src)+')':''}.</p>`:''}
+  return `<div class="row" style="gap:4px;margin-bottom:4px"><span class="sub">Longueur :</span>${XR_OPTS.map(v=>`<button class="chip" data-xr="${v}" aria-pressed="${v===XR}">±${v} m</button>`).join('')}</div>${crossSVG(R)}${crossText(R)}${S.subInfo&&S.subInfo.txt?`<p class="sub" style="margin:4px 0">Nature du fond : <b>${esc(S.subInfo.txt)}</b>${S.subInfo.src?' ('+esc(S.subInfo.src)+')':''}.</p>`:''}
   <p class="note">Profondeurs approximatives (EMODnet, par rapport aux plus basses mers), sur deux lignes de ${kmTxt()} tracées sur la carte. Une roche plus petite que la maille des données (20 à 100 m selon les zones) peut ne pas apparaître : pour les dangers, la carte marine fait foi.</p>`;
 }
+
+function crossBind(){document.querySelectorAll('#xsec [data-xr]').forEach(b=>b.onclick=()=>{XR=+b.dataset.xr;try{localStorage.setItem('etale.xr',XR)}catch(e){}const x=$('#xsec');if(x){x.innerHTML=crossHTML();crossBind()}crossDraw()})}
 
 /* ====================================================================
    Toponymie maritime : noms des lieux, glossaire, origine des noms

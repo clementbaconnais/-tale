@@ -297,7 +297,7 @@ html.night .toast{background:#1a0406;color:#f2b8b8}
  .timebar{padding-top:10px}
 }
 
-.curbox{top:calc(env(safe-area-inset-top) + 146px)!important}.obsbox{top:calc(env(safe-area-inset-top) + 184px)!important}.obsbox select{font-size:12.5px;border:1px solid var(--line);border-radius:6px;background:var(--soft);padding:1px 4px}
+.curbox{top:calc(env(safe-area-inset-top) + 146px)!important}.cthumb img{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2.5px solid #fff;box-shadow:0 2px 8px #0006;display:block;background:var(--soft);transition:transform .15s}.cthumb:hover img{transform:scale(1.35)}
 .curcv{z-index:451}.mchip.legi{border-color:var(--mag);color:var(--mag);padding-left:9px;padding-right:9px}.mchip.legi svg{vertical-align:-4px}
 .ptitle.sticky{position:sticky;top:-1px;z-index:5;background:var(--panel);padding:8px 0 6px;margin-top:-8px;border-bottom:1px solid transparent}
 .ptbest{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:3px 10px 3px 3px;font:600 13px Barlow,sans-serif;cursor:pointer}.ptbest:empty{display:none}

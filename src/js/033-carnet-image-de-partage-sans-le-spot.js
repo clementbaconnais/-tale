@@ -11,7 +11,7 @@ async function catchCard(c,showZone){
       const sh=x.createLinearGradient(0,PH-220,0,PH);sh.addColorStop(0,'#06303f00');sh.addColorStop(1,'#06303f');x.fillStyle=sh;x.fillRect(0,PH-220,W,220)}}
   const name=spName(c.species)==='autre'?(c.other||'Prise'):spName(c.species);
   x.fillStyle='#fff';x.font='700 96px "Barlow Semi Condensed",sans-serif';x.fillText(name,60,PH+40);
-  x.font='700 64px "Barlow Semi Condensed",sans-serif';x.fillStyle='#ff5aa8';x.fillText([c.size&&r1(+c.size)+' cm',c.weight&&(c.weight>=1000?r1(c.weight/1000)+' kg':r0(+c.weight)+' g')].filter(Boolean).join(' · ')||' ',60,PH+125);
+  x.font='700 64px "Barlow Semi Condensed",sans-serif';x.fillStyle='#ff5aa8';x.fillText([c.size&&r1(+c.size)+' cm',c.weight&&kg(c.weight)].filter(Boolean).join(' · ')||' ',60,PH+125);
   x.fillStyle='#d8ecf1';x.font='500 36px Barlow,sans-serif';
   const lines=[fDT(c.time)+(c.released?' · relâché':''),[c.tech,c.lure].filter(Boolean).join(' · '),c.cond?cardCond(c.cond):'',showZone&&c.lat!=null?`Secteur ≈ ${r1(Math.abs(c.lat))}° ${c.lat>=0?'N':'S'}, ${r1(Math.abs(c.lon))}° ${c.lon>=0?'E':'O'} (à 10 km près)`:''].filter(Boolean);
   lines.forEach((l,i)=>x.fillText(l.length>52?l.slice(0,51)+'…':l,60,PH+195+i*50));

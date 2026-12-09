@@ -311,7 +311,7 @@ html.night .toast{background:#1a0406;color:#f2b8b8}
  .timebar{padding-top:10px}
 }
 
-.curbox{top:calc(env(safe-area-inset-top) + 146px)!important}.obsbox{top:calc(env(safe-area-inset-top) + 184px)!important}.obsbox select{font-size:12.5px;border:1px solid var(--line);border-radius:6px;background:var(--soft);padding:1px 4px}
+.curbox{top:calc(env(safe-area-inset-top) + 146px)!important}.cthumb img{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2.5px solid #fff;box-shadow:0 2px 8px #0006;display:block;background:var(--soft);transition:transform .15s}.cthumb:hover img{transform:scale(1.35)}
 .curcv{z-index:451}.mchip.legi{border-color:var(--mag);color:var(--mag);padding-left:9px;padding-right:9px}.mchip.legi svg{vertical-align:-4px}
 .ptitle.sticky{position:sticky;top:-1px;z-index:5;background:var(--panel);padding:8px 0 6px;margin-top:-8px;border-bottom:1px solid transparent}
 .ptbest{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:3px 10px 3px 3px;font:600 13px Barlow,sans-serif;cursor:pointer}.ptbest:empty{display:none}
@@ -346,7 +346,7 @@ html.big .btn{min-height:52px;font-size:17px;padding:10px 16px}html.big .chip,ht
   <button class="iconbtn" id="locate" title="Me localiser" aria-label="Me localiser"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/><circle cx="12" cy="12" r="8"/></svg></button>
 </header>
 <main>
-  <div class="mapwrap"><div id="map" aria-label="Carte marine"></div><div class="mapbar" id="mapbar"></div><div class="windbox" id="windbox"></div><div class="windbox curbox" id="curbox"></div><div class="windbox obsbox" id="obsbox"></div>
+  <div class="mapwrap"><div id="map" aria-label="Carte marine"></div><div class="mapbar" id="mapbar"></div><div class="windbox" id="windbox"></div><div class="windbox curbox" id="curbox"></div>
    <button class="compass" id="compass" title="Boussole : nord en haut / suivre l'orientation du téléphone" aria-label="Boussole"><svg viewBox="0 0 40 40" width="30" height="30"><g id="needle" style="transition:transform .25s linear;transform-origin:20px 20px"><path d="M20 4l6 16H14z" fill="#d0021b"/><path d="M20 36l-6-16h12z" fill="currentColor" opacity=".55"/><circle cx="20" cy="20" r="2.4" fill="var(--panel)"/></g><text x="20" y="3.5" font-size="6" text-anchor="middle" fill="currentColor" font-weight="700" id="nlab"></text></svg><span class="cmode" id="cmode"></span></button>
    <button class="locbtn" id="locbtn" title="Me localiser" aria-label="Me localiser" hidden></button></div>
   <aside id="sheet">
@@ -827,6 +827,9 @@ const SUB_FR={roche:'Roche',grossier:'Sédiment grossier',mixte:'Sédiment mixte
 /* ---------- Stockage local ---------- */
 let DB={spots:[],catches:[]};
 try{DB=JSON.parse(localStorage.getItem('etale.v1'))||DB}catch(e){}
+const gToKg=cs=>(cs||[]).forEach(c=>{if(c&&c.weight!==''&&c.weight!=null&&isFinite(+c.weight))c.weight=String(+(+c.weight/1000).toFixed(3))});
+if(DB.wunit!=='kg'){gToKg(DB.catches);DB.wunit='kg';try{localStorage.setItem('etale.v1',JSON.stringify(DB))}catch(e){}}
+const kg=v=>(+v).toLocaleString('fr-FR',{maximumFractionDigits:3})+' kg';
 const save=()=>{try{localStorage.setItem('etale.v1',JSON.stringify(DB))}catch(e){toast('Stockage local plein ou indisponible')}};
 const idb=(()=>{let p;const open=()=>p||(p=new Promise((res,rej)=>{const r=indexedDB.open('etale',1);r.onupgradeneeded=()=>r.result.createObjectStore('photos');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)}));
  const tx=(m,fn)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('photos',m);const q=fn(t.objectStore('photos'));t.oncomplete=()=>res(q&&q.result);t.onerror=()=>rej(t.error)}));
@@ -1451,8 +1454,19 @@ function drawMarkers(){
   const g=overlays['Mes spots'],c=overlays['Mes prises'];g.clearLayers();c.clearLayers();
   DB.spots.forEach(s=>{const n=DB.catches.filter(x=>x.spotId===s.id).length;
     L.marker([s.lat,s.lon],{icon:pinIcon,title:s.name}).bindTooltip(`${esc(s.name)}${n?' · '+n+' prise'+(n>1?'s':''):''}`).on('click',ev=>{L.DomEvent.stopPropagation(ev);selectPoint(s.lat,s.lon,s.id);showTab('cond')}).addTo(g)});
-  DB.catches.filter(x=>x.lat!=null&&!x.spotId).forEach(x=>L.circleMarker([x.lat,x.lon],{radius:5,color:'#fff',weight:1.5,fillColor:'#0a5d78',fillOpacity:1}).bindTooltip(esc(spName(x.species))+(x.size?' '+x.size+' cm':'')).addTo(c));
+  const tip=x=>esc(spName(x.species)==='autre'?x.other||'Prise':spName(x.species))+(x.size?' · '+esc(x.size)+' cm':'')+(x.weight?' · '+esc(kg(x.weight)):'')+' · '+fD(x.time);
+  const perPlace=new Map();
+  DB.catches.forEach(x=>{const sp=x.spotId&&DB.spots.find(s=>s.id===x.spotId),la=x.lat??(sp&&sp.lat),lo=x.lon??(sp&&sp.lon);if(la==null||lo==null)return;
+    if(!x.thumb){if(!x.spotId)L.circleMarker([la,lo],{radius:5,color:'#fff',weight:1.5,fillColor:'#0a5d78',fillOpacity:1}).bindTooltip(tip(x)).addTo(c);return}
+    /* plusieurs photos au même endroit : petit éventail pour qu'elles restent visibles */
+    const k=la.toFixed(4)+','+lo.toFixed(4),i=perPlace.get(k)||0;perPlace.set(k,i+1);
+    const ang=i*2.4,r=i?16+4*Math.sqrt(i):0,dx=Math.round(Math.cos(ang)*r),dy=Math.round(Math.sin(ang)*r);
+    L.marker([la,lo],{icon:L.divIcon({className:'cthumb',html:`<img src="${x.thumb}" alt="">`,iconSize:[42,42],iconAnchor:[21-dx,21-dy]}),title:spName(x.species),zIndexOffset:500+i})
+      .bindTooltip(tip(x),{direction:'top',offset:[dx,dy-22]}).on('click',ev=>{L.DomEvent.stopPropagation(ev);showCatchPhoto(x.id)}).addTo(c)});
 }
+async function showCatchPhoto(id){const x=DB.catches.find(c=>c.id===id);if(!x)return;const p=await idb.get(id).catch(()=>null)||x.thumb;
+  openModal(`<img src="${p}" alt="" style="width:100%;border-radius:10px"><div class="row" style="justify-content:space-between;margin-top:10px"><div><b>${esc(spName(x.species)==='autre'?x.other||'Prise':spName(x.species))}</b>${x.size?' · '+esc(x.size)+' cm':''}${x.weight?' · '+esc(kg(x.weight)):''}<div class="sub">${fDT(x.time)}${x.lure?' · '+esc(x.lure):''}</div></div><div class="row"><button class="btn" id="cpEdit">Modifier</button><button class="btn" data-x>Fermer</button></div></div>`,{compact:true});
+  $('#cpEdit').onclick=()=>{closeModal();catchForm(x)}}
 const spName=id=>(SPECIES.find(s=>s.id===id)||{name:id}).name;
 
 function renderLog(){
@@ -1462,7 +1476,7 @@ function renderLog(){
   <div class="sub">${DB.spots.length} spot${DB.spots.length>1?'s':''} · ${DB.catches.length} prise${DB.catches.length>1?'s':''}. Les données restent dans ce navigateur.</div>
   <h3>Prises</h3>
   <div class="list">${cs.length?cs.map(c=>`<div class="it"><span class="ph" data-ph="${c.id}">${c.thumb?`<img src="${c.thumb}" alt="">`:'sans photo'}</span>
-   <div><div class="t">${esc(spName(c.species)==='autre'?c.other:spName(c.species))}${c.size?' · '+esc(c.size)+' cm':''}${c.weight?' · '+esc(c.weight)+' g':''}${c.released?' <span class="badge">relâché</span>':''}</div>
+   <div><div class="t">${esc(spName(c.species)==='autre'?c.other:spName(c.species))}${c.size?' · '+esc(c.size)+' cm':''}${c.weight?' · '+esc(kg(c.weight)):''}${c.released?' <span class="badge">relâché</span>':''}</div>
    <div class="sub">${fDT(c.time)}${c.spotId?' · '+esc((DB.spots.find(s=>s.id===c.spotId)||{}).name||''):''}${c.tech?' · '+esc(c.tech):''}</div>
    ${c.lure?`<div class="sub lline">${c.lureRef?lureImgHTML(c.lureRef,46,23):''}<span>${esc(c.lure)}</span></div>`:''}
    ${c.food&&c.food.length?`<div class="sub">Estomac : ${c.food.map(esc).join(', ')}</div>`:''}
@@ -1485,7 +1499,7 @@ function renderLog(){
   $('#nC').onclick=()=>catchForm(null,S.spotId);
   el.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>catchForm(DB.catches.find(c=>c.id===b.dataset.ed)));
   el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const s=DB.spots.find(x=>x.id===b.dataset.go);map.setView([s.lat,s.lon],14);selectPoint(s.lat,s.lon,s.id);showTab('cond')});
-  el.querySelectorAll('[data-ph]').forEach(b=>b.onclick=async()=>{const p=await idb.get(b.dataset.ph).catch(()=>null);if(p)openModal(`<img src="${p}" alt="" style="width:100%;border-radius:10px"><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-x>Fermer</button></div>`)});
+  el.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{const x=DB.catches.find(c=>c.id===b.dataset.ph);if(x&&x.thumb)showCatchPhoto(x.id)});
   $('#exp').onclick=exportData;$('#imp').onchange=importData;
   el.querySelectorAll('[data-shc]').forEach(b=>b.onclick=()=>shareCatch(DB.catches.find(c=>c.id===b.dataset.shc)));
   const sa=$('#shAll');if(sa)sa.onclick=()=>shareSpots(DB.spots);
@@ -1530,7 +1544,7 @@ function catchForm(c,spotId){
   <label>Espèce<select name="species">${SPECIES.map(s=>`<option value="${s.id}" ${s.id===c.species?'selected':''}>${esc(s.name)}</option>`).join('')}<option value="autre" ${c.species==='autre'?'selected':''}>Autre…</option></select></label>
   <label>Autre espèce<input name="other" value="${esc(c.other||'')}" placeholder="si « Autre »"></label>
   <label>Taille (cm)<input name="size" type="number" step="0.5" inputmode="decimal" value="${esc(c.size)}"></label>
-  <label>Poids (g)<input name="weight" type="number" step="10" inputmode="numeric" value="${esc(c.weight)}"></label>
+  <label>Poids (kg)<input name="weight" type="number" step="0.01" min="0" inputmode="decimal" placeholder="ex. 1,25" value="${esc(c.weight)}"></label>
   <label>Date et heure<input name="time" type="datetime-local" value="${localISO(c.time)}"></label>
   <label>Spot<select name="spotId"><option value="">${c.lat!=null&&!c.spotId?'Point sélectionné':'— aucun —'}</option>${DB.spots.map(s=>`<option value="${s.id}" ${s.id===c.spotId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
   <label>Technique<select name="tech">${opts(TECH,c.tech)}</select></label>
@@ -1557,7 +1571,7 @@ function catchForm(c,spotId){
   f.onsubmit=async e=>{e.preventDefault();$('#sv').innerHTML='<span class="spin"></span>';
     const fd=new FormData(f);
     const chosen=[...f.querySelectorAll('#food .chip[aria-pressed=true]')].map(b=>b.textContent).concat(String(fd.get('foodx')||'').split(',').map(x=>x.trim()).filter(Boolean));
-    Object.assign(c,{species:fd.get('species'),other:fd.get('other'),size:fd.get('size'),weight:fd.get('weight'),time:new Date(fd.get('time')).getTime()||Date.now(),
+    Object.assign(c,{species:fd.get('species'),other:fd.get('other'),size:fd.get('size'),weight:String(fd.get('weight')||'').replace(',','.'),time:new Date(fd.get('time')).getTime()||Date.now(),
       spotId:fd.get('spotId')||null,tech:fd.get('tech'),lure:fd.get('lure'),food:chosen,released:!!fd.get('released'),notes:fd.get('notes')});
     if('_lureRef' in c){c.lureRef=c._lureRef||null;delete c._lureRef}
     if(c.spotId){const s=DB.spots.find(x=>x.id===c.spotId);c.lat=s.lat;c.lon=s.lon}
@@ -1596,7 +1610,7 @@ async function importData(e){
   const file=e.target.files[0];if(!file)return;
   try{const j=JSON.parse(await file.text());if(!Array.isArray(j.spots)||!Array.isArray(j.catches))throw 0;
     const ids=new Set(DB.spots.map(s=>s.id)),cids=new Set(DB.catches.map(c=>c.id));
-    j.spots.forEach(s=>{if(!ids.has(s.id))DB.spots.push(s)});j.catches.forEach(c=>{if(!cids.has(c.id))DB.catches.push(c)});
+    j.spots.forEach(s=>{if(!ids.has(s.id))DB.spots.push(s)});if(j.wunit!=='kg')gToKg(j.catches);j.catches.forEach(c=>{if(!cids.has(c.id))DB.catches.push(c)});
     for(const k of ['tracks','sonar','outings','chasses','places'])if(Array.isArray(j[k])){DB[k]=DB[k]||[];const has=new Set(DB[k].map(x=>x.id));j[k].forEach(x=>{if(!has.has(x.id))DB[k].push(x)})}
     for(const [k,v] of Object.entries(j.photos||{}))await idb.set(k,v).catch(()=>{});
     save();drawMarkers();renderLog();toast('Import terminé')}catch(err){toast('Fichier non reconnu')}
@@ -2127,7 +2141,7 @@ async function catchCard(c,showZone){
       const sh=x.createLinearGradient(0,PH-220,0,PH);sh.addColorStop(0,'#06303f00');sh.addColorStop(1,'#06303f');x.fillStyle=sh;x.fillRect(0,PH-220,W,220)}}
   const name=spName(c.species)==='autre'?(c.other||'Prise'):spName(c.species);
   x.fillStyle='#fff';x.font='700 96px "Barlow Semi Condensed",sans-serif';x.fillText(name,60,PH+40);
-  x.font='700 64px "Barlow Semi Condensed",sans-serif';x.fillStyle='#ff5aa8';x.fillText([c.size&&r1(+c.size)+' cm',c.weight&&(c.weight>=1000?r1(c.weight/1000)+' kg':r0(+c.weight)+' g')].filter(Boolean).join(' · ')||' ',60,PH+125);
+  x.font='700 64px "Barlow Semi Condensed",sans-serif';x.fillStyle='#ff5aa8';x.fillText([c.size&&r1(+c.size)+' cm',c.weight&&kg(c.weight)].filter(Boolean).join(' · ')||' ',60,PH+125);
   x.fillStyle='#d8ecf1';x.font='500 36px Barlow,sans-serif';
   const lines=[fDT(c.time)+(c.released?' · relâché':''),[c.tech,c.lure].filter(Boolean).join(' · '),c.cond?cardCond(c.cond):'',showZone&&c.lat!=null?`Secteur ≈ ${r1(Math.abs(c.lat))}° ${c.lat>=0?'N':'S'}, ${r1(Math.abs(c.lon))}° ${c.lon>=0?'E':'O'} (à 10 km près)`:''].filter(Boolean);
   lines.forEach((l,i)=>x.fillText(l.length>52?l.slice(0,51)+'…':l,60,PH+195+i*50));
@@ -3241,135 +3255,15 @@ function windVsCurrent(h){
   return {lvl,kn,diff,txt:`vent contre courant (${r1(kn)} nd de courant face à ${r0(h.wind)} km/h de vent) : mer ${lvl===2?'très hachée':'hachée'}`};
 }
 
-/* ---------- Observations satellite Copernicus Marine (température de surface, transparence de l'eau) ---------- */
-const CMEMS='https://wmts.marine.copernicus.eu/teroWmts?service=WMTS&version=1.0.0&request=GetTile&format=image/png&tilematrixset=EPSG:3857&tilematrix={z}&tilerow={y}&tilecol={x}';
-const OBS={day:null,
-  sst:{layer:'SST_ATL_SST_L4_NRT_OBSERVATIONS_010_025/IFREMER-ATL-SST-L4-NRT-OBS_FULL_TIME_SERIE_201904/analysed_sst',lag:1},
-  zsd:{layer:'OCEANCOLOUR_ATL_BGC_L3_NRT_009_111/cmems_obs-oc_atl_bgc-transp_nrt_l3-multi-1km_P1D_202311/ZSD',lag:2}};
-/* plage de couleurs resserrée autour de la température du point (en kelvins) : les fronts thermiques ressortent */
-function sstRange(){const h=S.data&&S.data.hours[nowIdx()],c=h&&h.sst!=null?h.sst:13;return [c-2.5,c+2.5]}
-function obsURL(k){
-  const o=OBS[k],day=OBS.day;let style;
-  if(k==='sst'){const [a,b]=sstRange();style=`cmap:thermal,range:${(a+273.15).toFixed(1)}/${(b+273.15).toFixed(1)}`}
-  else style='cmap:haline,range:0/12';
-  return `${CMEMS}&layer=${encodeURIComponent(o.layer)}&style=${encodeURIComponent(style)}${day?'&time='+day:''}`;
-}
-const SST_NAME='Température de surface (satellite)',ZSD_NAME='Eau claire ou trouble (satellite)';
-overlays[SST_NAME]=L.tileLayer(obsURL('sst'),{opacity:.6,maxNativeZoom:10,maxZoom:18,attribution:'Copernicus Marine Service'});
-overlays[ZSD_NAME]=L.tileLayer(obsURL('zsd'),{opacity:.65,maxNativeZoom:11,maxZoom:18,attribution:'Copernicus Marine Service'});
-function obsRefresh(){overlays[SST_NAME].setUrl(obsURL('sst'));overlays[ZSD_NAME].setUrl(obsURL('zsd'));obsBox()}
-function obsBox(){
-  const on=map.hasLayer(overlays[SST_NAME])||map.hasLayer(overlays[ZSD_NAME]),el=$('#obsbox');if(!el)return;el.classList.toggle('on',on);if(!on)return;
-  const days=[...Array(7)].map((_,i)=>{const d=new Date(Date.now()-(i+1)*864e5);return d.toISOString().slice(0,10)});
-  el.innerHTML=`<b>Satellite</b> <select id="obsDay" aria-label="Jour de l'observation"><option value="">dernier jour dispo</option>${days.map(d=>`<option value="${d}" ${d===OBS.day?'selected':''}>${new Date(d+'T12:00').toLocaleDateString('fr-FR',{weekday:'short',day:'numeric',month:'short'})}</option>`).join('')}</select> <span class="sub">zones vides = nuages</span>`;
-  L.DomEvent.disableClickPropagation(el);$('#obsDay').onchange=e=>{OBS.day=e.target.value||null;obsRefresh()};
-}
-map.on('overlayadd overlayremove layeradd layerremove',()=>{clearTimeout(OBS.t);OBS.t=setTimeout(obsBox,50)});
-
-/* ---------- Relief ombré et isobathes calculés sur le relief EMODnet (maille ~115 m) ---------- */
-const RELO={layer:L.layerGroup(),key:null,busy:false,ren:L.canvas({padding:.3})};
-const ISO_LV=[2,5,10,15,20,30,40,50,75,100];
-const RELO_NAME='Relief ombré et isobathes (EMODnet)';
-overlays[RELO_NAME]=RELO.layer;
-function isoColor(d){return d<=5?'#0b7a8a':d<=10?'#0a6aa0':d<=20?'#1d4f9c':d<=50?'#3b3c99':'#58307f'}
-/* marching squares : segments d'une courbe de niveau dans une grille g[y][x] */
-function isoSegs(g,lv){const segs=[],H=g.length,W=g[0].length;
-  for(let y=0;y<H-1;y++)for(let x=0;x<W-1;x++){const a=g[y][x],b=g[y][x+1],c=g[y+1][x+1],d=g[y+1][x];if(a==null||b==null||c==null||d==null)continue;
-    const idx=(a>lv?8:0)|(b>lv?4:0)|(c>lv?2:0)|(d>lv?1:0);if(idx===0||idx===15)continue;
-    const t=(p,q)=>(lv-p)/(q-p),T=[x+t(a,b),y],R=[x+1,y+t(b,c)],B=[x+t(d,c),y+1],Lf=[x,y+t(a,d)];
-    const tab={1:[[Lf,B]],2:[[B,R]],3:[[Lf,R]],4:[[T,R]],5:[[Lf,T],[B,R]],6:[[T,B]],7:[[Lf,T]],8:[[Lf,T]],9:[[T,B]],10:[[Lf,B],[T,R]],11:[[T,R]],12:[[Lf,R]],13:[[B,R]],14:[[Lf,B]]};
-    for(const s of tab[idx])segs.push(s)}
-  return segs}
-async function reloLoad(){
-  if(!map.hasLayer(RELO.layer)||RELO.busy)return;
-  if(map.getZoom()<10){RELO.layer.clearLayers();RELO.key=null;return}
-  const b=map.getBounds().pad(.15),s=b.getSouth(),n=b.getNorth(),w=b.getWest(),e=b.getEast(),key=[s,n,w,e].map(v=>v.toFixed(3)).join(',');
-  if(RELO.key&&(()=>{const [s0,n0,w0,e0]=RELO.key.split(',').map(Number),vb=map.getBounds();return s0<=vb.getSouth()&&n0>=vb.getNorth()&&w0<=vb.getWest()&&e0>=vb.getEast()&&RELO.z>=map.getZoom()-1})())return;
-  const cell=1/960,st=Math.max(1,Math.ceil(Math.max(n-s,e-w)/cell/170));
-  RELO.busy=true;
-  try{const j=await getJSON(`${ERDDAP}?elevation%5B(${s.toFixed(5)}):${st}:(${n.toFixed(5)})%5D%5B(${w.toFixed(5)}):${st}:(${e.toFixed(5)})%5D`);
-    const rows=j.table.rows,lats=[...new Set(rows.map(r=>r[0]))].sort((a,b)=>b-a),lons=[...new Set(rows.map(r=>r[1]))].sort((a,b)=>a-b);
-    const yi=new Map(lats.map((v,i)=>[v,i])),xi=new Map(lons.map((v,i)=>[v,i])),H=lats.length,W=lons.length;
-    const g=[...Array(H)].map(()=>new Array(W).fill(null));for(const [la,lo,el] of rows)g[yi.get(la)][xi.get(lo)]=el;
-    if(H<3||W<3)throw 0;
-    /* ombrage : lumière du nord-ouest, exagération verticale */
-    const K=3,cv=document.createElement('canvas');cv.width=(W-1)*K;cv.height=(H-1)*K;const ctx=cv.getContext('2d'),img=ctx.createImageData(cv.width,cv.height);
-    const dx=(lons[1]-lons[0])*111320*Math.cos(s*Math.PI/180),dy=(lats[0]-lats[1])*111320,ex=6;
-    const at=(fy,fx)=>{const y0=Math.min(H-2,Math.floor(fy)),x0=Math.min(W-2,Math.floor(fx)),ty=fy-y0,tx=fx-x0,v=[g[y0][x0],g[y0][x0+1],g[y0+1][x0],g[y0+1][x0+1]];if(v.some(q=>q==null))return null;return v[0]*(1-tx)*(1-ty)+v[1]*tx*(1-ty)+v[2]*(1-tx)*ty+v[3]*tx*ty};
-    for(let py=0;py<cv.height;py++)for(let px=0;px<cv.width;px++){const fy=py/K,fx=px/K,z=at(fy,fx);const o=(py*cv.width+px)*4;if(z==null||z>=0){img.data[o+3]=0;continue}
-      const zx=(at(fy,Math.min(W-1.001,fx+.5))-at(fy,Math.max(0,fx-.5)))/dx,zy=(at(Math.max(0,fy-.5),fx)-at(Math.min(H-1.001,fy+.5),fx))/dy;
-      if(isNaN(zx)||isNaN(zy)){img.data[o+3]=0;continue}
-      const nx=-zx*ex,ny=-zy*ex,nz=1,len=Math.hypot(nx,ny,nz),lx=-.5,ly=.5,lz=.7,ll=Math.hypot(lx,ly,lz),sh=(nx*lx+ny*ly+nz*lz)/(len*ll);
-      const dark=Math.max(0,Math.min(1,(.95-sh)*2.2)),light=Math.max(0,Math.min(1,(sh-.95)*6));
-      if(dark>light){img.data[o]=8;img.data[o+1]=30;img.data[o+2]=60;img.data[o+3]=Math.round(dark*150)}else{img.data[o]=255;img.data[o+1]=255;img.data[o+2]=255;img.data[o+3]=Math.round(light*110)}}
-    ctx.putImageData(img,0,0);
-    RELO.layer.clearLayers();
-    L.imageOverlay(cv.toDataURL(),[[lats[H-1],lons[0]],[lats[0],lons[W-1]]],{opacity:.9,interactive:false}).addTo(RELO.layer);
-    const toLL=p=>[lats[0]-(p[1])*(lats[0]-lats[H-1])/(H-1),lons[0]+p[0]*(lons[W-1]-lons[0])/(W-1)];
-    for(const lv of ISO_LV){const segs=isoSegs(g,-lv);if(!segs.length)continue;
-      L.polyline(segs.map(sg=>sg.map(toLL)),{renderer:RELO.ren,color:isoColor(lv),weight:lv%10===0||lv===5?1.6:1,opacity:.85,dashArray:lv===2?'3 3':null}).bindTooltip(`Isobathe ${lv} m`,{sticky:true}).addTo(RELO.layer)}
-    RELO.key=key;RELO.z=map.getZoom();
-  }catch(err){toast('Relief détaillé indisponible ici')}
-  RELO.busy=false;
-}
-map.on('moveend',()=>{clearTimeout(RELO.t);RELO.t=setTimeout(reloLoad,300)});
-RELO.layer.on('add',()=>{RELO.key=null;setTimeout(reloLoad,0)});
-
-/* ---------- Zones à connaître (OpenStreetMap / OpenSeaMap) : éoliennes, câbles, zones militaires et réglementées, parcs conchylicoles ---------- */
-const ZONES={layer:L.layerGroup(),done:new Set(),busy:false};
-const ZONES_NAME='Zones à connaître (éoliennes, câbles, zones réglementées)';
-overlays[ZONES_NAME]=ZONES.layer;
-const ZK={wind:{c:'#6b2fa0',t:'Parc éolien en mer',d:"Règles de navigation et de pêche propres à chaque parc (arrêté de la préfecture maritime) : vérifie avant d'y aller."},
-  cable:{c:'#e5591c',t:'Câble ou conduite sous-marine',d:'Mouillage et chalutage interdits ou déconseillés le long du tracé : ne jette pas l\'ancre ici.'},
-  mil:{c:'#d0021b',t:'Zone militaire',d:'Accès réglementé, parfois interdit lors des exercices : consulte les avis de la préfecture maritime.'},
-  restr:{c:'#c0136c',t:'Zone réglementée',d:'Restrictions particulières (pêche, mouillage ou accès) : vérifie la réglementation locale.'},
-  farm:{c:'#2fa36b',t:'Parc conchylicole ou aquacole',d:'Concessions privées : ne pas pêcher ni mouiller dans les parcs, attention aux tables et filières à marée basse.'}};
-function zoneKind(t){const st=t['seamark:type']||'';
-  if(st==='wind_turbine'||t['generator:source']==='wind'||t['plant:source']==='wind')return 'wind';
-  if(/cable_submarine|pipeline_submarine|cable_area|pipeline_area/.test(st))return 'cable';
-  if(st==='military_area'||t.military||t.landuse==='military')return 'mil';
-  if(st==='restricted_area')return 'restr';
-  if(st==='marine_farm'||t.landuse==='aquaculture')return 'farm';return null}
-async function zonesLoad(){
-  if(!map.hasLayer(ZONES.layer)||map.getZoom()<9||ZONES.busy)return;
-  const b=map.getBounds(),z=.25,keys=[];
-  for(let la=Math.floor(b.getSouth()/z)*z;la<b.getNorth();la+=z)for(let lo=Math.floor(b.getWest()/z)*z;lo<b.getEast();lo+=z){const k=la.toFixed(2)+','+lo.toFixed(2);if(!ZONES.done.has(k))keys.push([k,la,lo])}
-  if(!keys.length||keys.length>16)return;
-  ZONES.busy=true;
-  const s=Math.min(...keys.map(x=>x[1])),w=Math.min(...keys.map(x=>x[2])),n=Math.max(...keys.map(x=>x[1]))+z,e=Math.max(...keys.map(x=>x[2]))+z,bb=`${s.toFixed(2)},${w.toFixed(2)},${n.toFixed(2)},${e.toFixed(2)}`;
-  const q=`[out:json][timeout:25];(nwr["seamark:type"~"^(wind_turbine|cable_submarine|pipeline_submarine|cable_area|pipeline_area|military_area|restricted_area|marine_farm)$"](${bb});nwr["generator:source"="wind"]["generator:place"="offshore"](${bb});nwr["plant:source"="wind"]["plant:output:electricity"](${bb});way["landuse"="aquaculture"](${bb}););out geom 1500;`;
-  try{const r=await fetch(OVP,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});if(!r.ok)throw 0;const j=await r.json();
-    keys.forEach(k=>ZONES.done.add(k[0]));
-    for(const el of j.elements||[]){const t=el.tags||{},k=zoneKind(t);if(!k)continue;const Z=ZK[k],nm=t.name||t['seamark:name']||'';
-      const pop=`<b>${esc(Z.t)}</b>${nm?'<br>'+esc(nm):''}<p class="sub" style="margin:4px 0 0">${esc(Z.d)}</p><p class="note" style="margin:4px 0 0">Source : OpenStreetMap / OpenSeaMap, à vérifier sur la carte officielle.</p>`;
-      if(el.type==='node'){if(k==='wind')L.circleMarker([el.lat,el.lon],{radius:3.5,color:Z.c,weight:1.5,fillOpacity:.8}).bindPopup(pop).addTo(ZONES.layer);continue}
-      const gs=el.type==='way'?[el.geometry]:(el.members||[]).filter(m=>m.geometry).map(m=>m.geometry);
-      for(const gm of gs){if(!gm||gm.length<2)continue;const ll=gm.map(p=>[p.lat,p.lon]),closed=ll.length>3&&ll[0][0]===ll[ll.length-1][0]&&ll[0][1]===ll[ll.length-1][1];
-        (closed&&k!=='cable'?L.polygon(ll,{color:Z.c,weight:1.6,fillOpacity:.12,dashArray:'6 4'}):L.polyline(ll,{color:Z.c,weight:2.2,dashArray:k==='cable'?'8 5':null})).bindPopup(pop).addTo(ZONES.layer)}}
-  }catch(err){toast('Zones indisponibles pour le moment')}
-  ZONES.busy=false;
-}
-map.on('moveend',()=>{clearTimeout(ZONES.t);ZONES.t=setTimeout(zonesLoad,400)});
-ZONES.layer.on('add',()=>setTimeout(zonesLoad,0));
-
-LAYER_INFO[SST_NAME]='Température (satellite)';LAYER_INFO[ZSD_NAME]='Eau claire / trouble';LAYER_INFO[RELO_NAME]='Relief ombré + isobathes';LAYER_INFO[ZONES_NAME]='Zones à connaître';
-Object.assign(LEGENDS,{
-  [SST_NAME]:{title:SST_NAME,html:`<p>Température mesurée par satellite (analyse quotidienne Ifremer, maille de 2 km). Les couleurs sont resserrées sur ±2,5 °C autour de l'eau du point choisi : <b>violet</b> = plus froid, <b>jaune</b> = plus chaud.</p><p>Cherche les <b>fronts</b>, ces limites nettes entre deux couleurs : bars, maquereaux, bonites et thons les longent souvent pour chasser.</p>`},
-  [ZSD_NAME]:{title:ZSD_NAME,html:`<p>Profondeur à laquelle on voit encore un disque blanc dans l'eau (disque de Secchi), mesurée par satellite : <b>bleu foncé</b> = eau trouble (moins de 1 m), <b>vert-jaune</b> = eau claire (10 m et plus).</p><p>Eau trouble : leurres voyants, vibrants, sonores ou appâts odorants. Eau claire : couleurs naturelles, bas de ligne fin, pêche plus discrète. Les zones vides sont masquées par les nuages ce jour-là : essaie un autre jour dans le bandeau.</p>`},
-  [RELO_NAME]:{title:RELO_NAME,html:`<p>Le fond éclairé du nord-ouest, relief exagéré : les tombants, têtes de roche et chenaux ressortent en ombre et lumière. Les traits sont les isobathes (lignes d'égale profondeur) : 2 m en pointillés, puis 5, 10, 15, 20, 30, 40, 50, 75 et 100 m. Touche une ligne pour sa profondeur.</p><p class="sub">Calculé sur le relief EMODnet (maille d'environ 100 m), visible à partir du zoom 10. Ne pas utiliser pour la navigation.</p>`},
-  [ZONES_NAME]:{title:ZONES_NAME,html:Object.values(ZK).map(z=>`<div class="row" style="gap:8px;margin:4px 0"><span style="width:18px;height:4px;background:${z.c};flex:none"></span><span><b>${z.t}</b> · ${z.d}</span></div>`).join('')+'<p class="sub">Données OpenStreetMap / OpenSeaMap, sans garantie d\'être complètes. Visible à partir du zoom 9.</p>'}
-});
-
 /* ---------- Préréglages de couches ---------- */
 const PRESETS={
   bord:{t:'Du bord',d:'Photo, fonds, relief, noms',base:'Photo aérienne (IGN)',ov:['Nature des fonds (Shom)','Relief sous-marin détaillé (Shom, Litto3D)','Noms des lieux (OSM)','Épaves et obstructions (Shom)']},
-  bateau:{t:'En bateau',d:'Carte marine, relief, épaves, zones',base:'Carte marine (Shom-IGN)',ov:[RELO_NAME,'Épaves et obstructions (Shom)','Balisage (OpenSeaMap)',ZONES_NAME,'Limites de pêche (Shom)'],cur:true},
-  nav:{t:'Navigation',d:'Carte marine, balisage, zones',base:'Carte marine (Shom-IGN)',ov:['Balisage (OpenSeaMap)',ZONES_NAME,'Aires marines protégées (OFB)'],wind:true},
-  eau:{t:"Lire l'eau",d:'Température, eau trouble, courants',base:'Plan (IGN)',ov:[SST_NAME,ZSD_NAME],cur:true}};
+  bateau:{t:'En bateau',d:'Carte marine, relief, épaves, courants',base:'Carte marine (Shom-IGN)',ov:['Relief sous-marin détaillé (Shom, Litto3D)','Épaves et obstructions (Shom)','Balisage (OpenSeaMap)','Limites de pêche (Shom)'],cur:true},
+  nav:{t:'Navigation',d:'Carte marine, balisage, aires protégées, vent',base:'Carte marine (Shom-IGN)',ov:['Balisage (OpenSeaMap)','Aires marines protégées (OFB)'],wind:true}};
 function applyPreset(k){const P0=PRESETS[k];if(!P0)return;
   if(bases[P0.base])setBase(P0.base);
   for(const [n,l] of Object.entries(overlays)){if(/^Mes /.test(n))continue;const want=P0.ov.includes(n);if(want!==map.hasLayer(l))toggleOv(n,want)}
-  toggleWind(!!P0.wind);toggleCur(!!P0.cur);lsSet('etale.preset',k);renderBar();obsBox();toast('Couches « '+P0.t+' »')}
+  toggleWind(!!P0.wind);toggleCur(!!P0.cur);lsSet('etale.preset',k);renderBar();toast('Couches « '+P0.t+' »')}
 function presetsHTML(){const cur=lsGet('etale.preset',null);return `<div class="lsec">Préréglages</div><div class="presets">${Object.entries(PRESETS).map(([k,p])=>`<button class="preset" data-pre="${k}" aria-pressed="${k===cur}"><b>${p.t}</b><span>${p.d}</span></button>`).join('')}</div>`}
 
 /* ---------- Fiabilité de la prévision : écart entre 4 modèles météo sur le vent ---------- */
@@ -3514,7 +3408,7 @@ if(SANDBOX){const b=document.createElement('div');b.style.cssText='position:fixe
 drawMarkers();drawChasses();placesDraw();namesLoad();renderCond();renderWin();renderLog();
 {const cur=lsGet('etale.trk.cur',null);if(cur&&cur.pts){trkStart(cur);toast('Enregistrement de la trace repris')}}
 readSharedSpots();addEventListener('hashchange',readSharedSpots);renderHud();
-if(lsGet('etale.cur',false))toggleCur(true);obsBox();
+if(lsGet('etale.cur',false))toggleCur(true);
 if(!lsGet('etale.onb',null)&&!localStorage.getItem('etale.last')&&!SANDBOX)setTimeout(()=>onboard(0),600);
 try{const l=JSON.parse(localStorage.getItem('etale.last'));if(l){map.setView([l.lat,l.lon],10);selectPoint(l.lat,l.lon)}}catch(e){}
 }

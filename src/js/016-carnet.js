@@ -3,8 +3,19 @@ function drawMarkers(){
   const g=overlays['Mes spots'],c=overlays['Mes prises'];g.clearLayers();c.clearLayers();
   DB.spots.forEach(s=>{const n=DB.catches.filter(x=>x.spotId===s.id).length;
     L.marker([s.lat,s.lon],{icon:pinIcon,title:s.name}).bindTooltip(`${esc(s.name)}${n?' · '+n+' prise'+(n>1?'s':''):''}`).on('click',ev=>{L.DomEvent.stopPropagation(ev);selectPoint(s.lat,s.lon,s.id);showTab('cond')}).addTo(g)});
-  DB.catches.filter(x=>x.lat!=null&&!x.spotId).forEach(x=>L.circleMarker([x.lat,x.lon],{radius:5,color:'#fff',weight:1.5,fillColor:'#0a5d78',fillOpacity:1}).bindTooltip(esc(spName(x.species))+(x.size?' '+x.size+' cm':'')).addTo(c));
+  const tip=x=>esc(spName(x.species)==='autre'?x.other||'Prise':spName(x.species))+(x.size?' · '+esc(x.size)+' cm':'')+(x.weight?' · '+esc(kg(x.weight)):'')+' · '+fD(x.time);
+  const perPlace=new Map();
+  DB.catches.forEach(x=>{const sp=x.spotId&&DB.spots.find(s=>s.id===x.spotId),la=x.lat??(sp&&sp.lat),lo=x.lon??(sp&&sp.lon);if(la==null||lo==null)return;
+    if(!x.thumb){if(!x.spotId)L.circleMarker([la,lo],{radius:5,color:'#fff',weight:1.5,fillColor:'#0a5d78',fillOpacity:1}).bindTooltip(tip(x)).addTo(c);return}
+    /* plusieurs photos au même endroit : petit éventail pour qu'elles restent visibles */
+    const k=la.toFixed(4)+','+lo.toFixed(4),i=perPlace.get(k)||0;perPlace.set(k,i+1);
+    const ang=i*2.4,r=i?16+4*Math.sqrt(i):0,dx=Math.round(Math.cos(ang)*r),dy=Math.round(Math.sin(ang)*r);
+    L.marker([la,lo],{icon:L.divIcon({className:'cthumb',html:`<img src="${x.thumb}" alt="">`,iconSize:[42,42],iconAnchor:[21-dx,21-dy]}),title:spName(x.species),zIndexOffset:500+i})
+      .bindTooltip(tip(x),{direction:'top',offset:[dx,dy-22]}).on('click',ev=>{L.DomEvent.stopPropagation(ev);showCatchPhoto(x.id)}).addTo(c)});
 }
+async function showCatchPhoto(id){const x=DB.catches.find(c=>c.id===id);if(!x)return;const p=await idb.get(id).catch(()=>null)||x.thumb;
+  openModal(`<img src="${p}" alt="" style="width:100%;border-radius:10px"><div class="row" style="justify-content:space-between;margin-top:10px"><div><b>${esc(spName(x.species)==='autre'?x.other||'Prise':spName(x.species))}</b>${x.size?' · '+esc(x.size)+' cm':''}${x.weight?' · '+esc(kg(x.weight)):''}<div class="sub">${fDT(x.time)}${x.lure?' · '+esc(x.lure):''}</div></div><div class="row"><button class="btn" id="cpEdit">Modifier</button><button class="btn" data-x>Fermer</button></div></div>`,{compact:true});
+  $('#cpEdit').onclick=()=>{closeModal();catchForm(x)}}
 const spName=id=>(SPECIES.find(s=>s.id===id)||{name:id}).name;
 
 function renderLog(){
@@ -14,7 +25,7 @@ function renderLog(){
   <div class="sub">${DB.spots.length} spot${DB.spots.length>1?'s':''} · ${DB.catches.length} prise${DB.catches.length>1?'s':''}. Les données restent dans ce navigateur.</div>
   <h3>Prises</h3>
   <div class="list">${cs.length?cs.map(c=>`<div class="it"><span class="ph" data-ph="${c.id}">${c.thumb?`<img src="${c.thumb}" alt="">`:'sans photo'}</span>
-   <div><div class="t">${esc(spName(c.species)==='autre'?c.other:spName(c.species))}${c.size?' · '+esc(c.size)+' cm':''}${c.weight?' · '+esc(c.weight)+' g':''}${c.released?' <span class="badge">relâché</span>':''}</div>
+   <div><div class="t">${esc(spName(c.species)==='autre'?c.other:spName(c.species))}${c.size?' · '+esc(c.size)+' cm':''}${c.weight?' · '+esc(kg(c.weight)):''}${c.released?' <span class="badge">relâché</span>':''}</div>
    <div class="sub">${fDT(c.time)}${c.spotId?' · '+esc((DB.spots.find(s=>s.id===c.spotId)||{}).name||''):''}${c.tech?' · '+esc(c.tech):''}</div>
    ${c.lure?`<div class="sub lline">${c.lureRef?lureImgHTML(c.lureRef,46,23):''}<span>${esc(c.lure)}</span></div>`:''}
    ${c.food&&c.food.length?`<div class="sub">Estomac : ${c.food.map(esc).join(', ')}</div>`:''}
@@ -37,7 +48,7 @@ function renderLog(){
   $('#nC').onclick=()=>catchForm(null,S.spotId);
   el.querySelectorAll('[data-ed]').forEach(b=>b.onclick=()=>catchForm(DB.catches.find(c=>c.id===b.dataset.ed)));
   el.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{const s=DB.spots.find(x=>x.id===b.dataset.go);map.setView([s.lat,s.lon],14);selectPoint(s.lat,s.lon,s.id);showTab('cond')});
-  el.querySelectorAll('[data-ph]').forEach(b=>b.onclick=async()=>{const p=await idb.get(b.dataset.ph).catch(()=>null);if(p)openModal(`<img src="${p}" alt="" style="width:100%;border-radius:10px"><div class="row" style="justify-content:flex-end;margin-top:10px"><button class="btn" data-x>Fermer</button></div>`)});
+  el.querySelectorAll('[data-ph]').forEach(b=>b.onclick=()=>{const x=DB.catches.find(c=>c.id===b.dataset.ph);if(x&&x.thumb)showCatchPhoto(x.id)});
   $('#exp').onclick=exportData;$('#imp').onchange=importData;
   el.querySelectorAll('[data-shc]').forEach(b=>b.onclick=()=>shareCatch(DB.catches.find(c=>c.id===b.dataset.shc)));
   const sa=$('#shAll');if(sa)sa.onclick=()=>shareSpots(DB.spots);

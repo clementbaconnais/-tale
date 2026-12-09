@@ -32,7 +32,7 @@ function catchForm(c,spotId){
   <label>Espèce<select name="species">${SPECIES.map(s=>`<option value="${s.id}" ${s.id===c.species?'selected':''}>${esc(s.name)}</option>`).join('')}<option value="autre" ${c.species==='autre'?'selected':''}>Autre…</option></select></label>
   <label>Autre espèce<input name="other" value="${esc(c.other||'')}" placeholder="si « Autre »"></label>
   <label>Taille (cm)<input name="size" type="number" step="0.5" inputmode="decimal" value="${esc(c.size)}"></label>
-  <label>Poids (g)<input name="weight" type="number" step="10" inputmode="numeric" value="${esc(c.weight)}"></label>
+  <label>Poids (kg)<input name="weight" type="number" step="0.01" min="0" inputmode="decimal" placeholder="ex. 1,25" value="${esc(c.weight)}"></label>
   <label>Date et heure<input name="time" type="datetime-local" value="${localISO(c.time)}"></label>
   <label>Spot<select name="spotId"><option value="">${c.lat!=null&&!c.spotId?'Point sélectionné':'— aucun —'}</option>${DB.spots.map(s=>`<option value="${s.id}" ${s.id===c.spotId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
   <label>Technique<select name="tech">${opts(TECH,c.tech)}</select></label>
@@ -59,7 +59,7 @@ function catchForm(c,spotId){
   f.onsubmit=async e=>{e.preventDefault();$('#sv').innerHTML='<span class="spin"></span>';
     const fd=new FormData(f);
     const chosen=[...f.querySelectorAll('#food .chip[aria-pressed=true]')].map(b=>b.textContent).concat(String(fd.get('foodx')||'').split(',').map(x=>x.trim()).filter(Boolean));
-    Object.assign(c,{species:fd.get('species'),other:fd.get('other'),size:fd.get('size'),weight:fd.get('weight'),time:new Date(fd.get('time')).getTime()||Date.now(),
+    Object.assign(c,{species:fd.get('species'),other:fd.get('other'),size:fd.get('size'),weight:String(fd.get('weight')||'').replace(',','.'),time:new Date(fd.get('time')).getTime()||Date.now(),
       spotId:fd.get('spotId')||null,tech:fd.get('tech'),lure:fd.get('lure'),food:chosen,released:!!fd.get('released'),notes:fd.get('notes')});
     if('_lureRef' in c){c.lureRef=c._lureRef||null;delete c._lureRef}
     if(c.spotId){const s=DB.spots.find(x=>x.id===c.spotId);c.lat=s.lat;c.lon=s.lon}
@@ -98,7 +98,7 @@ async function importData(e){
   const file=e.target.files[0];if(!file)return;
   try{const j=JSON.parse(await file.text());if(!Array.isArray(j.spots)||!Array.isArray(j.catches))throw 0;
     const ids=new Set(DB.spots.map(s=>s.id)),cids=new Set(DB.catches.map(c=>c.id));
-    j.spots.forEach(s=>{if(!ids.has(s.id))DB.spots.push(s)});j.catches.forEach(c=>{if(!cids.has(c.id))DB.catches.push(c)});
+    j.spots.forEach(s=>{if(!ids.has(s.id))DB.spots.push(s)});if(j.wunit!=='kg')gToKg(j.catches);j.catches.forEach(c=>{if(!cids.has(c.id))DB.catches.push(c)});
     for(const k of ['tracks','sonar','outings','chasses','places'])if(Array.isArray(j[k])){DB[k]=DB[k]||[];const has=new Set(DB[k].map(x=>x.id));j[k].forEach(x=>{if(!has.has(x.id))DB[k].push(x)})}
     for(const [k,v] of Object.entries(j.photos||{}))await idb.set(k,v).catch(()=>{});
     save();drawMarkers();renderLog();toast('Import terminé')}catch(err){toast('Fichier non reconnu')}

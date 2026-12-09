@@ -15,7 +15,7 @@ if(SANDBOX){const b=document.createElement('div');b.style.cssText='position:fixe
 drawMarkers();drawChasses();placesDraw();namesLoad();renderCond();renderWin();renderLog();
 {const cur=lsGet('etale.trk.cur',null);if(cur&&cur.pts){trkStart(cur);toast('Enregistrement de la trace repris')}}
 readSharedSpots();addEventListener('hashchange',readSharedSpots);renderHud();
-if(lsGet('etale.cur',false))toggleCur(true);obsBox();
+if(lsGet('etale.cur',false))toggleCur(true);
 if(!lsGet('etale.onb',null)&&!localStorage.getItem('etale.last')&&!SANDBOX)setTimeout(()=>onboard(0),600);
 try{const l=JSON.parse(localStorage.getItem('etale.last'));if(l){map.setView([l.lat,l.lon],10);selectPoint(l.lat,l.lon)}}catch(e){}
 }

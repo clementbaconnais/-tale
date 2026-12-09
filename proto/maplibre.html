@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Étale · prototype carte vectorielle (MapLibre)</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+html,body{margin:0;height:100%;font:15px/1.4 system-ui,sans-serif}
+#map{position:absolute;inset:0}
+.panel{position:absolute;left:10px;top:10px;z-index:2;background:#fff;border-radius:12px;box-shadow:0 4px 16px #0003;padding:10px 12px;max-width:min(340px,calc(100% - 20px))}
+.panel h1{font-size:16px;margin:0 0 6px}.panel p{margin:4px 0;color:#4a5a60;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+button{border:1px solid #c9d4d7;background:#fff;border-radius:999px;padding:5px 11px;font:inherit;font-size:13px;cursor:pointer}
+button[aria-pressed="true"]{background:#0a5d78;color:#fff;border-color:#0a5d78}
+a{color:#0a5d78}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="panel">
+  <h1>Prototype : carte vectorielle</h1>
+  <p>Même zone qu'Étale, avec MapLibre. Fais tourner la carte (deux doigts, ou clic droit + glisser) : <b>les noms restent droits</b>. Incline-la pour la vue en perspective.</p>
+  <div class="row" id="bases">
+    <button data-b="plan" aria-pressed="true">Plan IGN vectoriel</button>
+    <button data-b="marine" aria-pressed="false">Carte marine Shom-IGN</button>
+  </div>
+  <div class="row" id="ovs">
+    <button data-o="bathy" aria-pressed="true">Profondeurs EMODnet</button>
+    <button data-o="seamark" aria-pressed="true">Balisage</button>
+    <button data-o="fonds" aria-pressed="false">Nature des fonds</button>
+  </div>
+  <div class="row"><button id="pitch">Vue inclinée</button><button id="north">Nord en haut</button></div>
+  <p><a href="../">← Revenir à Étale</a> · Ne pas utiliser pour la navigation.</p>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+const SHOM=l=>`https://services.data.shom.fr/INSPIRE/wmts?service=WMTS&request=GetTile&version=1.0.0&layer=${l}&style=normal&tilematrixset=3857&tilematrix={z}&tilerow={y}&tilecol={x}&format=image/png`;
+const map=new maplibregl.Map({container:'map',style:'https://data.geopf.fr/annexes/ressources/vectorTiles/styles/PLAN.IGN/standard.json',
+  center:[-2.38,47.25],zoom:12,maxPitch:70,attributionControl:{compact:true,customAttribution:'© IGN · © Shom · EMODnet · OpenSeaMap'}});
+map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
+map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
+const RASTERS={
+  marine:{tiles:['https://data.geopf.fr/wmts?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=GEOGRAPHICALGRIDSYSTEMS.COASTALMAPS&STYLE=normal&TILEMATRIXSET=PM_6_16&TILEMATRIX={z}&TILEROW={y}&TILECOL={x}&FORMAT=image/png'],minzoom:6,maxzoom:16,op:1},
+  bathy:{tiles:['https://ows.emodnet-bathymetry.eu/wms?service=WMS&request=GetMap&version=1.1.1&layers=emodnet:mean_multicolour&styles=&format=image/png&transparent=true&srs=EPSG:3857&width=256&height=256&bbox={bbox-epsg-3857}'],maxzoom:14,op:.5},
+  seamark:{tiles:['https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png'],maxzoom:18,op:1},
+  fonds:{tiles:[SHOM('NDF_PYR-PNG_WLD_3857_WMTS')],maxzoom:13,op:.6}};
+let firstSymbol;
+map.on('load',()=>{
+  firstSymbol=map.getStyle().layers.find(l=>l.type==='symbol')?.id;
+  for(const [k,r] of Object.entries(RASTERS)){map.addSource(k,{type:'raster',tiles:r.tiles,tileSize:256,minzoom:r.minzoom||0,maxzoom:r.maxzoom});
+    /* les rasters passent sous les noms vectoriels : ils restent lisibles et droits en rotation */
+    map.addLayer({id:k,type:'raster',source:k,paint:{'raster-opacity':r.op},layout:{visibility:['bathy','seamark'].includes(k)?'visible':'none'}},firstSymbol)}
+});
+const vis=(id,on)=>map.setLayoutProperty(id,'visibility',on?'visible':'none');
+document.querySelectorAll('[data-b]').forEach(b=>b.onclick=()=>{document.querySelectorAll('[data-b]').forEach(x=>x.setAttribute('aria-pressed',x===b));vis('marine',b.dataset.b==='marine')});
+document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{const on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);vis(b.dataset.o,on)});
+document.getElementById('pitch').onclick=()=>map.easeTo({pitch:map.getPitch()>10?0:60,duration:800});
+document.getElementById('north').onclick=()=>map.easeTo({bearing:0,pitch:0,duration:600});
+</script>
+</body>
+</html>

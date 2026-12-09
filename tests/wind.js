@@ -1,0 +1,15 @@
+const {JSDOM}=require('jsdom');const fs=require('fs');
+let html=fs.readFileSync('../index.html','utf8').replace(/<script src=[^>]+><\/script>/,'').replace(/<link[^>]+>/g,'');
+const dom=new JSDOM(html,{runScripts:'outside-only',pretendToBeVisual:true,url:'https://x.test/'});const w=dom.window;const errs=[];w.addEventListener('error',e=>errs.push(e.message));
+const B={getSouth:()=>47.2,getNorth:()=>47.3,getWest:()=>-2.45,getEast:()=>-2.25,getCenter:()=>({lat:47.25,lng:-2.35})};B.pad=()=>B;
+const chain=new Proxy(function(){},{get:(t,k)=>k==='then'?undefined:k==='hasLayer'?()=>false:k==='getZoom'?()=>12:k==='getBounds'?()=>B:k==='getCenter'?()=>({lat:47.25,lng:-2.35}):k==='getSize'?()=>({x:400,y:300}):k==='containerPointToLatLng'?(p)=>({lat:47.3-p[1]/300*.1,lng:-2.45+p[0]/400*.2}):k==='getContainer'?()=>w.document.getElementById('map'):chain,apply:()=>chain});
+w.L=chain;w.ResizeObserver=class{observe(){}};w.indexedDB={open(){return{}}};w.matchMedia=()=>({matches:false});
+let frames=0;w.requestAnimationFrame=f=>{if(frames++<5)setTimeout(f,1);return 1};w.cancelAnimationFrame=()=>{};
+const calls={line:0};w.HTMLCanvasElement.prototype.getContext=()=>({setTransform(){},clearRect(){},fillRect(){},beginPath(){},moveTo(){},lineTo(){calls.line++},stroke(){},set globalCompositeOperation(v){},set fillStyle(v){},set strokeStyle(v){},set lineWidth(v){},set lineCap(v){}});
+const now=Math.floor(Date.now()/3600000)*3600-3600;const time=[...Array(72)].map((_,i)=>now+i*3600);
+w.fetch=async u=>({ok:true,json:async()=>{if(u.includes('wind_speed_10m,wind_direction_10m,wind_gusts_10m&forecast_days=7')){const n=u.match(/latitude=([^&]+)/)[1].split(',').length;return [...Array(n)].map((_,i)=>({hourly:{time,wind_speed_10m:time.map(()=>15+i%5),wind_direction_10m:time.map(()=>270),wind_gusts_10m:time.map(()=>30)}}))}return {}}});
+let js=fs.readFileSync('all.js','utf8');const k=js.lastIndexOf('}');js=js.slice(0,k)+';window.__tw=toggleWind;window.__wa=windAt;'+js.slice(k);w.eval(js);
+(async()=>{w.__tw(true);await new Promise(r=>setTimeout(r,80));
+ const v=w.__wa(47.25,-2.35);console.log('wind at center',JSON.stringify(v&&{k:Math.round(v.k),from:Math.round(v.from),u:v.u.toFixed(1),v:v.v.toFixed(1)}));
+ console.log('box:',w.document.getElementById('windbox').textContent.trim().slice(0,80),'| lines drawn',calls.line);
+ console.log('chip on:',!!w.document.querySelector('#mapbar .mchip.on'));console.log('errs',errs);setTimeout(()=>process.exit(0),50)})().catch(e=>{console.log('ERR',e.stack);process.exit(1)});

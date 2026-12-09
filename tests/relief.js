@@ -1,0 +1,12 @@
+const {JSDOM}=require('jsdom');const fs=require('fs');
+let html=fs.readFileSync('../index.html','utf8').replace(/<script src=[^>]+><\/script>/,'').replace(/<link[^>]+>/g,'');
+const dom=new JSDOM(html,{runScripts:'outside-only',pretendToBeVisual:true,url:'https://x.test/'});const w=dom.window;const errs=[];w.addEventListener('error',e=>errs.push(e.message));
+let clickH;const chain=new Proxy(function(){},{get:(t,k)=>k==='then'?undefined:k==='hasLayer'?()=>false:k==='getZoom'?()=>13:k==='on'?(ev,fn)=>{if(ev==='click')clickH=fn;return chain}:k==='getBounds'?()=>({getCenter:()=>({lat:47.25,lng:-2.35}),getNorth:()=>47.27,getSouth:()=>47.23,getEast:()=>-2.3,getWest:()=>-2.4}):chain,apply:()=>chain});
+w.L=chain;w.ResizeObserver=class{observe(){}};w.matchMedia=w.matchMedia||(()=>({matches:true}));w.indexedDB={open(){return{}}};
+w.HTMLCanvasElement.prototype.getContext=()=>({createImageData:(a,b)=>({data:new Uint8ClampedArray(a*b*4)}),putImageData(){}});w.HTMLCanvasElement.prototype.toDataURL=()=>'data:';
+w.fetch=async u=>({ok:true,json:async()=>u.includes('depth_profile')?[...Array(120)].map((_,j)=>j<10?3:j<60?-(2+j*.05):j<70?-(5+(j-60)*1.5):-20):{}});
+let js=fs.readFileSync('all.js','utf8');const k=js.lastIndexOf('}');js=js.slice(0,k)+';window.__rs=runSlope;window.__S=()=>SLOPE;window.__P=()=>PROF;'+js.slice(k);w.eval(js);
+(async()=>{w.document.querySelector('#bnav [data-g=find]').click();await w.__rs();console.log('slope info:',w.document.querySelector('#slout').textContent.replace(/\s+/g,' ').slice(0,300));
+ w.document.getElementById('prbtn').click();console.log('mode',w.__P().mode);
+ clickH({latlng:{lat:47.25,lng:-2.40}});await clickH({latlng:{lat:47.25,lng:-2.30}});await new Promise(r=>setTimeout(r,50));
+ console.log('profile:',w.document.querySelector('#prout').textContent.replace(/\s+/g,' ').slice(0,300));console.log('errs',errs);setTimeout(()=>process.exit(0),50)})().catch(e=>{console.log('ERR',e.stack);process.exit(1)});

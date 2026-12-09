@@ -74,6 +74,10 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 5
 #measure{position:fixed;inset:0;z-index:4500;background:#000c;display:grid;place-items:center;padding:12px}#measure .mbox{background:var(--panel);border-radius:14px;padding:12px;max-width:100%;max-height:100%;overflow:auto}#measure canvas{display:block;max-width:100%;touch-action:none;border-radius:8px;cursor:crosshair}
 #bnav button[data-dot="1"]::after{content:"";position:absolute;top:8px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--mag)}
 .qact{grid-template-columns:1fr 1fr!important}
+.lpick{position:relative}.lres{display:none;position:absolute;left:0;right:0;z-index:30;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0003;max-height:260px;overflow-y:auto;margin-top:2px}
+.lres button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 12px;font:inherit;color:inherit;cursor:pointer}.lres button:hover{background:var(--soft)}
+.lmeta{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px;margin-top:6px}.lmeta[hidden]{display:none}.lmeta input{min-width:0}
+.lsub{background:var(--soft);border-radius:10px;padding:10px;margin-top:6px}
 .toplab{width:auto!important;height:auto!important}.toplab span{display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;font:italic 600 12px 'Barlow Semi Condensed',sans-serif;color:#0b3b4f;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;cursor:pointer;padding:2px 3px}
 .toplab.hasorig span{text-decoration:underline dotted #0b3b4f;text-underline-offset:3px}.toplab.mine span{color:#c0136c}
 html.night .toplab span{color:#ffd9d9;text-shadow:0 0 3px #000,0 0 3px #000}
@@ -1417,7 +1421,7 @@ function catchForm(c,spotId){
   <label>Date et heure<input name="time" type="datetime-local" value="${localISO(c.time)}"></label>
   <label>Spot<select name="spotId"><option value="">${c.lat!=null&&!c.spotId?'Point sélectionné':'— aucun —'}</option>${DB.spots.map(s=>`<option value="${s.id}" ${s.id===c.spotId?'selected':''}>${esc(s.name)}</option>`).join('')}</select></label>
   <label>Technique<select name="tech">${opts(TECH,c.tech)}</select></label>
-  <label>Leurre / appât<input name="lure" list="lures" value="${esc(c.lure)}" placeholder="ex. shad 12 cm blanc"><datalist id="lures">${[...new Set(DB.catches.map(x=>(x.lure||'').trim()).filter(Boolean))].map(l=>`<option value="${esc(l)}">`).join('')}</datalist></label>
+  ${lurePicker(c)}
   <div class="full"><div class="sub" style="margin-bottom:6px">Contenu de l'estomac</div><div class="row" id="food">${FOOD.map(f=>`<button type="button" class="chip" aria-pressed="${food.has(f)}">${esc(f)}</button>`).join('')}</div>
    <input name="foodx" style="margin-top:8px;width:100%" placeholder="Autre (séparer par des virgules)" value="${esc([...food].filter(f=>!FOOD.includes(f)).join(', '))}"></div>
   <label class="full">Photo<input name="photo" type="file" accept="image/*" style="padding-top:8px"></label>
@@ -1434,7 +1438,7 @@ function catchForm(c,spotId){
     if(sp.closure&&sp.closure.includes(m)&&!rel)w.push(`Période de fermeture : ${sp.closureTxt}.`);
     if(sp.recfishing)w.push('Espèce soumise à déclaration RecFishing (même relâchée).');}
     $('#warn').innerHTML=w.map(x=>`<div class="alert">${esc(x)}</div>`).join('')};
-  f.oninput=check;check();
+  f.oninput=check;check();lurePickerBind(c,f);
   $('#meas').onclick=async()=>{const file=f.photo.files[0];let src=null;if(file)src=URL.createObjectURL(file);else src=await idb.get(c.id).catch(()=>null);
     if(!src)return toast('Ajoute d\'abord une photo du poisson avec un objet de référence');measurePhoto(src,v=>{f.size.value=v;check()})};
   f.onsubmit=async e=>{e.preventDefault();$('#sv').innerHTML='<span class="spin"></span>';
@@ -1442,6 +1446,7 @@ function catchForm(c,spotId){
     const chosen=[...f.querySelectorAll('#food .chip[aria-pressed=true]')].map(b=>b.textContent).concat(String(fd.get('foodx')||'').split(',').map(x=>x.trim()).filter(Boolean));
     Object.assign(c,{species:fd.get('species'),other:fd.get('other'),size:fd.get('size'),weight:fd.get('weight'),time:new Date(fd.get('time')).getTime()||Date.now(),
       spotId:fd.get('spotId')||null,tech:fd.get('tech'),lure:fd.get('lure'),food:chosen,released:!!fd.get('released'),notes:fd.get('notes')});
+    if('_lureRef' in c){c.lureRef=c._lureRef||null;delete c._lureRef}
     if(c.spotId){const s=DB.spots.find(x=>x.id===c.spotId);c.lat=s.lat;c.lon=s.lon}
     const file=fd.get('photo');
     if(file&&file.size){try{const [full,thumb]=await Promise.all([resize(file,1600,.82),resize(file,200,.7)]);c.thumb=thumb;await idb.set(c.id,full)}catch(err){toast('Photo non enregistrée')}}
@@ -1500,9 +1505,9 @@ function renderStats(){
   <h3>Phase de marée des prises</h3>${withC.length?bars(tally(withC,c=>({montant:'Montant',descendant:'Descendant',haute:'Étale haute',basse:'Étale basse'})[c.cond.tide]),withC.length):'<p class="sub">Aucune prise avec conditions.</p>'}
   <h3>Moment de la journée</h3>${withC.length?bars(tally(withC,c=>({aube:'Aube',jour:'Jour',crepuscule:'Crépuscule',nuit:'Nuit'})[c.cond.light]),withC.length):''}
   <h3>Techniques</h3>${bars(tally(cs,c=>c.tech),cs.length)}
-  <h3>Leurres et appâts qui marchent</h3>${(()=>{const nl=v=>{v=String(v||'').trim();return v?v[0].toUpperCase()+v.slice(1).toLowerCase():''};const wl=cs.filter(c=>nl(c.lure));if(!wl.length)return '<p class="sub">Renseigne le leurre ou l\'appât dans tes prises pour voir ce qui marche.</p>';
-    const t=tally(wl,c=>nl(c.lure));const best=Object.entries(by).map(([k,a])=>{const tt=tally(a,c=>nl(c.lure));return tt.length?`<div class="sub">${esc(k)} : <b>${esc(tt[0][0])}</b> (${tt[0][1]} prise${tt[0][1]>1?'s':''})</div>`:''}).join('');
-    const ctx=t.slice(0,4).map(([l])=>{const a=wl.filter(c=>nl(c.lure)===l&&c.cond);if(a.length<2)return '';const L1=tally(a,c=>({aube:'aube',jour:'jour',crepuscule:'crépuscule',nuit:'nuit'})[c.cond.light])[0],T1=tally(a,c=>({montant:'à la montante',descendant:'à la descente',haute:'à l\'étale haute',basse:'à l\'étale basse'})[c.cond.tide])[0];return `<div class="sub">${esc(l)} : surtout ${L1?esc(L1[0]):''}${T1?', '+esc(T1[0]):''}</div>`}).join('');
+  <h3>Leurres et appâts qui marchent</h3>${(()=>{const nl=v=>{v=String(v||'').trim();return v?v[0].toUpperCase()+v.slice(1).toLowerCase():''};const wl=cs.filter(c=>nl(lureKey(c)));if(!wl.length)return '<p class="sub">Renseigne le leurre ou l\'appât dans tes prises pour voir ce qui marche.</p>';
+    const t=tally(wl,c=>nl(lureKey(c)));const best=Object.entries(by).map(([k,a])=>{const tt=tally(a,c=>nl(lureKey(c)));return tt.length?`<div class="sub">${esc(k)} : <b>${esc(tt[0][0])}</b> (${tt[0][1]} prise${tt[0][1]>1?'s':''})</div>`:''}).join('');
+    const ctx=t.slice(0,4).map(([l])=>{const a=wl.filter(c=>nl(lureKey(c))===l&&c.cond);if(a.length<2)return '';const L1=tally(a,c=>({aube:'aube',jour:'jour',crepuscule:'crépuscule',nuit:'nuit'})[c.cond.light])[0],T1=tally(a,c=>({montant:'à la montante',descendant:'à la descente',haute:'à l\'étale haute',basse:'à l\'étale basse'})[c.cond.tide])[0];return `<div class="sub">${esc(l)} : surtout ${L1?esc(L1[0]):''}${T1?', '+esc(T1[0]):''}</div>`}).join('');
     return bars(t.slice(0,8),wl.length)+'<div style="margin-top:8px">'+best+'</div>'+(ctx?'<div style="margin-top:6px">'+ctx+'</div>':'')})()}
   ${outingStats()}
   ${chassesStats(CH.filter)}
@@ -2508,6 +2513,171 @@ function placeSection(){
    <p class="sub" style="margin-top:8px">${it.src==='me'?`<a href="#" id="plEd" data-id="${it.id}">Modifier mon nom</a>`:'<a href="#" id="plNew">Donner un autre nom à ce point</a>'}</p>`;
 }
 function placeSectionBind(){const a=$('#plNew');if(a)a.onclick=e=>{e.preventDefault();placeForm(null)};const b=$('#plEd');if(b)b.onclick=e=>{e.preventDefault();placeForm((DB.places||[]).find(x=>x.id===b.dataset.id))}}
+
+/* ---------- Base de leurres et d'appâts ---------- */
+/* [marque, modèle, type] ; type → technique : S souple, N nageur, F surface, M métal/jig, T turlutte, A appât, P plume/mouche */
+const LURE_T={S:['Leurre souple','Leurre souple'],N:['Poisson nageur','Poisson nageur'],F:['Leurre de surface','Leurre de surface'],M:['Métal / jig','Métal / jig'],T:['Turlutte','Turlutte'],A:['Appât naturel','Appât naturel'],P:['Plume / mouche','Mouche']};
+const LURES=`Fiiish|Black Minnow|S
+Fiiish|Black Eel|S
+Fiiish|Crazy Sand Eel|S
+Fiiish|Crazy Paddle Tail|S
+Fiiish|Hybrid Minnow|N
+Ragot|Raglou|S
+Delalande|Shad GT|S
+Delalande|Sandra|S
+Savage Gear|Sandeel V2|S
+Savage Gear|Line Thru Sandeel|S
+Savage Gear|Seeker ISP|M
+Keitech|Easy Shiner|S
+Keitech|Swing Impact|S
+Keitech|Swing Impact FAT|S
+Sawamura|One'Up Shad|S
+Z-Man|DieZel MinnowZ|S
+Z-Man|StreakZ|S
+Westin|Sandy Andy|M
+Westin|ShadTeez|S
+Westin|Swim|N
+Berkley|Gulp! Sandworm|S
+Daiwa|Duckfin Shad|S
+Heddon|Super Spook|F
+Heddon|Super Spook Jr|F
+Heddon|Zara Spook|F
+Heddon|Zara Puppy|F
+Lucky Craft|Gunfish|F
+Lucky Craft|Sammy|F
+Lucky Craft|Bevy Pencil|F
+Lucky Craft|Flash Minnow|N
+Lucky Craft|Pointer|N
+Lucky Craft|Wander|F
+Xorus|Patchinko|F
+Xorus|Asturie|F
+Xorus|Frosty|F
+Duo|Realis Pencil|F
+Duo|Realis Pencil Popper|F
+Duo|Realis Jerkbait|N
+Duo|Realis Vibration|N
+Duo|Tide Minnow Slim|N
+Duo|Tide Minnow Lance|N
+Duo|Tide Minnow Sprat|N
+Duo|Press Bait|M
+Duo|Bay Ruf Manic Fish|N
+Duo|Rough Trail Aomasa|N
+IMA|Komomo|N
+IMA|Sasuke|N
+IMA|Salt Skimmer|F
+IMA|Hound|N
+Tackle House|Feed Shallow|N
+Tackle House|Rolling Bait|N
+Tackle House|K-Ten|N
+Tackle House|Contact Feed Popper|F
+Seaspin|Pro Q|N
+Seaspin|Mommotti|N
+Seaspin|Buginu|N
+Seaspin|Janas|N
+Megabass|Kagelou|N
+Megabass|Vision Oneten|N
+Megabass|Dog-X|F
+Daiwa|Morethan Switch Hitter|N
+Daiwa|Shoreline Shiner Z|N
+Daiwa|TG Bait|M
+Shimano|Exsence Silent Assassin|N
+Shimano|Coltsniper Jig|M
+Rapala|X-Rap|N
+Rapala|X-Rap Saltwater|N
+Rapala|Max Rap|N
+Rapala|CountDown Magnum|N
+Rapala|Skitter Walk|F
+Rapala|Skitter Pop|F
+Yo-Zuri|Mag Darter|N
+Yo-Zuri|Crystal Minnow|N
+Smith|Saruna|N
+Jackson|Pin Tail|M
+Jackson|Athlete|N
+Duel|Aile Magnet|N
+Maria|Pop Queen|F
+Maria|Duck Dive|F
+Halco|Roosta Popper|F
+Major Craft|Jigpara|M
+Yamashita|Egi-O Q|T
+Yo-Zuri|Aurie-Q|T
+DTD|Turlutte|T
+—|Shad (générique)|S
+—|Finesse / slug (générique)|S
+—|Ver souple (générique)|S
+—|Lançon souple (générique)|S
+—|Minnow (générique)|N
+—|Stickbait (générique)|F
+—|Popper (générique)|F
+—|Jig casting (générique)|M
+—|Jig lent / slow jig|M
+—|Cuiller ondulante|M
+—|Cuiller tournante|M
+—|Madai / tai rubber|M
+—|Inchiku|M
+—|Mitraillette (train de plumes)|P
+—|Mouche|P
+—|Turlutte (générique)|T
+Appât|Arénicole|A
+Appât|Néréide|A
+Appât|Bibi|A
+Appât|Couteau|A
+Appât|Moule|A
+Appât|Crabe mou|A
+Appât|Crabe vert|A
+Appât|Crevette, bouquet|A
+Appât|Lançon (vif)|A
+Appât|Lançon (mort)|A
+Appât|Sardine|A
+Appât|Maquereau (vif)|A
+Appât|Maquereau (filet)|A
+Appât|Seiche, encornet (lanière)|A
+Appât|Calamar|A
+Appât|Mulet (vif)|A
+Appât|Lisette, petit poisson vif|A`.split('\n').map(l=>{const [b,m,t]=l.split('|');return {b,m,t,k:norm((b==='—'?'':b+' ')+m)}});
+const lureName=r=>r?((r.b&&r.b!=='—'&&r.b!=='Appât'?r.b+' ':'')+r.m):'';
+const lureLabel=r=>r?[lureName(r),r.size&&r.size+' cm',r.weight&&r.weight+' g',r.color].filter(Boolean).join(' · '):'';
+/* Mes leurres : modèles saisis librement, mémorisés pour la prochaine fois */
+const myLures=()=>{const seen=new Map();(DB.catches||[]).forEach(c=>{if(c.lureRef&&!LURES.some(x=>x.b===c.lureRef.b&&x.m===c.lureRef.m))seen.set(norm(lureName(c.lureRef)),{b:c.lureRef.b,m:c.lureRef.m,t:c.lureRef.t,mine:1,k:norm(lureName(c.lureRef))})});return [...seen.values()]};
+/* recherche tolérante : tous les mots tapés doivent se retrouver (début de mot) */
+function lureSearch(q){
+  const ws=norm(q).replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(Boolean);if(!ws.length)return [];
+  const pool=myLures().concat(LURES),used={};(DB.catches||[]).forEach(c=>{if(c.lureRef){const k=norm(lureName(c.lureRef));used[k]=(used[k]||0)+1}});
+  return pool.filter(x=>{const h=' '+x.k.replace(/[^a-z0-9 ]/g,' ');return ws.every(w=>h.includes(' '+w)||x.k.replace(/[^a-z0-9]/g,'').includes(w))})
+    .sort((a,b)=>(used[b.k]||0)-(used[a.k]||0)).slice(0,12);
+}
+function lurePicker(c){
+  const r=c.lureRef||null;
+  return `<div class="full lpick"><label>Leurre / appât<input id="lureQ" autocomplete="off" value="${esc(r?lureName(r):c.lure||'')}" placeholder="Tape un nom : black minnow, spook, arénicole…"></label>
+   <div class="lres" id="lureRes"></div>
+   <div class="lmeta" id="lureMeta" ${r||c.lure?'':'hidden'}><input id="lSize" inputmode="decimal" placeholder="Taille (cm)" value="${esc(r&&r.size||'')}"><input id="lWeight" inputmode="decimal" placeholder="Poids (g)" value="${esc(r&&r.weight||'')}"><input id="lColor" list="lcolors" placeholder="Couleur" value="${esc(r&&r.color||'')}">
+   <datalist id="lcolors">${[...new Set((DB.catches||[]).map(x=>x.lureRef&&x.lureRef.color).filter(Boolean).concat(['Blanc','Naturel','Kaki','Sardine','Maquereau','Lançon','Chartreuse','Rose','Noir','Bleu argent','Holo']))].map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
+   <input type="hidden" name="lure" value="${esc(c.lure||'')}"></div>`;
+}
+function lurePickerBind(c,f){
+  const q=$('#lureQ'),res=$('#lureRes'),meta=$('#lureMeta');let sel=c.lureRef?{...c.lureRef}:null;
+  const used=()=>{const m={};(DB.catches||[]).filter(x=>x.lureRef).sort((a,b)=>b.time-a.time).forEach(x=>{const k=norm(lureName(x.lureRef));if(!m[k])m[k]=x.lureRef});return Object.values(m).slice(0,6)};
+  const sync=()=>{if(sel){sel.size=$('#lSize').value.trim();sel.weight=$('#lWeight').value.trim();sel.color=$('#lColor').value.trim()}f.lure.value=sel?lureLabel(sel):q.value.trim();c._lureRef=sel};
+  const show=list=>{res.innerHTML=list.map((x,i)=>`<button type="button" data-i="${i}"><b>${esc(lureName(x))}</b> <span class="sub">${esc(LURE_T[x.t]?LURE_T[x.t][0]:'')}${x.mine?' · mon leurre':''}${x.size?' · '+esc(lureLabel(x).split(' · ').slice(1).join(' · ')):''}</span></button>`).join('')+
+      (q.value.trim().length>1&&!list.some(x=>norm(lureName(x))===norm(q.value))?`<button type="button" data-new="1">➕ Ajouter « ${esc(q.value.trim())} » à mes leurres</button>`:'');
+    res.style.display=res.innerHTML?'block':'none';
+    res.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>pick(list[+b.dataset.i]));
+    const nb=res.querySelector('[data-new]');if(nb)nb.onclick=()=>newLure()};
+  const pick=x=>{sel={b:x.b,m:x.m,t:x.t,size:x.size||'',weight:x.weight||'',color:x.color||''};q.value=lureName(sel);$('#lSize').value=sel.size;$('#lWeight').value=sel.weight;$('#lColor').value=sel.color;
+    meta.hidden=false;res.style.display='none';if(LURE_T[x.t]&&f.tech)f.tech.value=LURE_T[x.t][1];sync();(sel.size?$('#lColor'):$('#lSize')).focus()};
+  const newLure=()=>{const v=q.value.trim(),parts=v.split(' ');
+    openSub(`<b>Nouveau leurre</b><div class="form" style="margin-top:8px"><label>Marque<input id="nlB" value="${esc(parts.length>1?parts[0]:'')}"></label><label>Modèle<input id="nlM" value="${esc(parts.length>1?parts.slice(1).join(' '):v)}"></label>
+      <label class="full">Type<select id="nlT">${Object.entries(LURE_T).map(([k,[l]])=>`<option value="${k}">${l}</option>`).join('')}</select></label></div>
+      <div class="row" style="justify-content:flex-end;margin-top:8px"><button type="button" class="btn sm" id="nlX">Annuler</button><button type="button" class="btn sm pri" id="nlOk">Ajouter</button></div>`);
+    $('#nlX').onclick=closeSub;$('#nlOk').onclick=()=>{const b=$('#nlB').value.trim()||'—',m=$('#nlM').value.trim(),t=$('#nlT').value;if(!m)return;closeSub();pick({b,m,t,mine:1})}};
+  const openSub=h=>{let d=$('#lsub');if(!d){d=document.createElement('div');d.id='lsub';d.className='lsub';res.after(d)}d.innerHTML=h;res.style.display='none'};
+  const closeSub=()=>{const d=$('#lsub');if(d)d.remove()};
+  q.oninput=()=>{sel=null;meta.hidden=!q.value.trim();sync();const v=q.value.trim();show(v?lureSearch(v):used())};
+  q.onfocus=()=>{if(!q.value.trim())show(used())};
+  ['lSize','lWeight','lColor'].forEach(id=>$('#'+id).oninput=sync);
+  document.addEventListener('click',e=>{if(!e.target.closest('.lpick'))res.style.display='none'},{once:false});
+}
+/* Clé d'agrégation pour les stats : marque + modèle (sans taille ni couleur) */
+const lureKey=c=>c.lureRef?lureName(c.lureRef):(c.lure||'').trim();
 
 /* ---------- Bandeau de cartes ---------- */
 const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Plan','Plan (IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],

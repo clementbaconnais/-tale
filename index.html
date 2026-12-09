@@ -78,6 +78,10 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 5
 .lres button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);background:none;padding:9px 12px;font:inherit;color:inherit;cursor:pointer}.lres button:hover{background:var(--soft)}
 .lmeta{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:6px;margin-top:6px}.lmeta[hidden]{display:none}.lmeta input{min-width:0}
 .lsub{background:var(--soft);border-radius:10px;padding:10px;margin-top:6px}
+.limg{display:inline-grid;place-items:center;flex:none;border-radius:6px;overflow:hidden;background:#eef3f5;vertical-align:middle}.limg img{width:100%;height:100%;object-fit:cover}
+.lres button{display:flex!important;gap:10px;align-items:center}.lres button .sub{margin-left:auto;text-align:right}
+.lprev{display:flex;gap:12px;align-items:center;margin-top:8px}.lprev label.btn{display:inline-flex;gap:6px;align-items:center;white-space:nowrap;height:auto;padding:6px 10px}.lprev:empty{display:none}.lprev .limg{border:1px solid var(--line)}
+.lline{display:flex;gap:8px;align-items:center;margin:3px 0}
 .toplab{width:auto!important;height:auto!important}.toplab span{display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;font:italic 600 12px 'Barlow Semi Condensed',sans-serif;color:#0b3b4f;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;cursor:pointer;padding:2px 3px}
 .toplab.hasorig span{text-decoration:underline dotted #0b3b4f;text-underline-offset:3px}.toplab.mine span{color:#c0136c}
 html.night .toplab span{color:#ffd9d9;text-shadow:0 0 3px #000,0 0 3px #000}
@@ -1353,6 +1357,7 @@ function renderLog(){
   <div class="list">${cs.length?cs.map(c=>`<div class="it"><span class="ph" data-ph="${c.id}">${c.thumb?`<img src="${c.thumb}" alt="">`:'sans photo'}</span>
    <div><div class="t">${esc(spName(c.species)==='autre'?c.other:spName(c.species))}${c.size?' · '+esc(c.size)+' cm':''}${c.weight?' · '+esc(c.weight)+' g':''}${c.released?' <span class="badge">relâché</span>':''}</div>
    <div class="sub">${fDT(c.time)}${c.spotId?' · '+esc((DB.spots.find(s=>s.id===c.spotId)||{}).name||''):''}${c.tech?' · '+esc(c.tech):''}</div>
+   ${c.lure?`<div class="sub lline">${c.lureRef?lureImgHTML(c.lureRef,46,23):''}<span>${esc(c.lure)}</span></div>`:''}
    ${c.food&&c.food.length?`<div class="sub">Estomac : ${c.food.map(esc).join(', ')}</div>`:''}
    ${c.cond?`<div class="sub">${condLine(c.cond)}</div>`:''}</div>
    <div class="row" style="gap:4px;flex-direction:column"><button class="btn sm" data-ed="${c.id}">Modifier</button><button class="btn sm" data-shc="${c.id}">Partager</button></div></div>`).join(''):'<p class="sub">Aucune prise pour l\'instant. Clique un point ou un spot puis « Ajouter une prise ».</p>'}</div>
@@ -1377,6 +1382,7 @@ function renderLog(){
   $('#exp').onclick=exportData;$('#imp').onchange=importData;
   el.querySelectorAll('[data-shc]').forEach(b=>b.onclick=()=>shareCatch(DB.catches.find(c=>c.id===b.dataset.shc)));
   const sa=$('#shAll');if(sa)sa.onclick=()=>shareSpots(DB.spots);
+  fillLureImgs(el);
   $('#sonImp').onchange=sonarImport;outingsBind(el);chassesLogBind(el);
   el.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>sonarShow(b.dataset.sv));
   el.querySelectorAll('[data-sd]').forEach(b=>b.onclick=()=>sonarDel(b.dataset.sd,b));
@@ -2514,6 +2520,35 @@ function placeSection(){
 }
 function placeSectionBind(){const a=$('#plNew');if(a)a.onclick=e=>{e.preventDefault();placeForm(null)};const b=$('#plEd');if(b)b.onclick=e=>{e.preventDefault();placeForm((DB.places||[]).find(x=>x.id===b.dataset.id))}}
 
+/* ---------- Images des leurres : dessin par type (teinté par la couleur) ou photo de l'utilisateur ---------- */
+const LCOL={blanc:'#f2f2ec',naturel:'#b9b38f',kaki:'#6e6c3c',sardine:'#8db4cc',maquereau:'#3e7f6a',lancon:'#d8cc98',chartreuse:'#c4e536',rose:'#ff86b6',noir:'#2b2b2b','bleu argent':'#7aa6d6',holo:'#c3cbe0',rouge:'#d8323c',orange:'#f08a24',jaune:'#f2d33a',vert:'#4f9a4a',bleu:'#3d6fd1',violet:'#7a4fc2',dore:'#d4a73a',argent:'#c9cfd6',brun:'#7a5536',marron:'#7a5536',sable:'#d9c79a',fluo:'#e6ff3a'};
+function lureColor(name,t){const n=norm(name||'');for(const k in LCOL)if(n.includes(k))return LCOL[k];return ({S:'#9fb7c4',N:'#8aa9c6',F:'#c9d2dc',M:'#c3c9d1',T:'#f08a24',A:'#c98a6a',P:'#e9e2d0'})[t]||'#9fb7c4'}
+function lureSVG(t,col,w=64,h=32){
+  const s=`stroke="#1b2a33" stroke-width="1.3" stroke-linejoin="round" stroke-linecap="round"`,eye='<circle cx="15" cy="15" r="2.2" fill="#fff" stroke="#1b2a33" stroke-width=".9"/><circle cx="15" cy="15" r="1" fill="#1b2a33"/>';
+  const hook=(x,y)=>`<path d="M${x} ${y}v5a2.6 2.6 0 0 0 5.2 0" fill="none" stroke="#5a6670" stroke-width="1.1"/>`;
+  const body={
+    S:`<path d="M6 16c0-5 6-8 16-8 10 0 18 2 24 6l8-6v20l-8-6c-6 4-14 6-24 6C12 28 6 22 6 16z" fill="${col}" ${s}/><circle cx="10" cy="16" r="5" fill="#5a6670" opacity=".55"/>${eye}`,
+    N:`<path d="M4 15l-3 4 7-1M8 14c4-6 14-7 26-7 9 0 17 3 20 8-3 5-11 8-20 8-12 0-22-2-26-9z" fill="${col}" ${s}/><path d="M50 15l10-5v12z" fill="${col}" ${s}/>${eye}${hook(22,23)}${hook(40,22)}`,
+    F:`<path d="M5 16c0-5 8-8 22-8h14c10 0 18 3 18 8s-8 8-18 8H27C13 24 5 21 5 16z" fill="${col}" ${s}/>${eye}${hook(24,24)}${hook(46,23)}`,
+    M:`<path d="M4 16L22 8h22l16 8-16 8H22z" fill="${col}" ${s}/><path d="M22 8l6 8-6 8M44 8l-6 8 6 8" fill="none" stroke="#1b2a33" stroke-width=".8" opacity=".5"/>${hook(56,19)}`,
+    T:`<path d="M6 16c0-4 5-7 14-7h20c6 0 10 3 10 7s-4 7-10 7H20c-9 0-14-3-14-7z" fill="${col}" ${s}/><path d="M50 16h6M54 11l4 5-4 5M56 12l4 4-4 4" fill="none" stroke="#5a6670" stroke-width="1.1"/><path d="M14 10l-4-4M18 9l-2-5" stroke="#1b2a33" stroke-width="1"/>`,
+    A:`<path d="M6 20c6-10 12 6 18-4s12 6 18-4 10 2 14-2" fill="none" stroke="${col}" stroke-width="6" stroke-linecap="round"/><path d="M6 20c6-10 12 6 18-4s12 6 18-4 10 2 14-2" fill="none" stroke="#1b2a33" stroke-width=".8" stroke-linecap="round" opacity=".6"/>`,
+    P:`<path d="M8 16c10-9 30-10 46 0-16 10-36 9-46 0z" fill="${col}" ${s}/><path d="M10 16h46M18 12l6 4-6 4M28 10l6 6-6 6M38 10l6 6-6 6" fill="none" stroke="#1b2a33" stroke-width=".8" opacity=".6"/><path d="M56 16h5" stroke="#5a6670" stroke-width="1.2"/>`
+  }[t]||'';
+  return `<svg viewBox="0 0 64 32" width="${w}" height="${h}" aria-hidden="true">${body}</svg>`;
+}
+const LPH=new Map();   // cache des photos de leurres (clé → dataURL ou null)
+const lurePhKey=r=>'lure:'+norm(lureName(r));
+function lureImgHTML(r,w=64,h=32){if(!r)return '';return `<span class="limg" data-lph="${esc(lurePhKey(r))}" style="width:${w}px;height:${h}px">${lureSVG(r.t,lureColor(r.color,r.t),w,h)}</span>`}
+async function fillLureImgs(root){
+  for(const el of (root||document).querySelectorAll('.limg[data-lph]')){const k=el.dataset.lph;
+    if(!LPH.has(k))LPH.set(k,await idb.get(k).catch(()=>null)||null);
+    const u=LPH.get(k);if(u)el.innerHTML=`<img src="${u}" alt="">`}
+}
+async function setLurePhoto(r,file){
+  const u=await resize(file,360,.82);const k=lurePhKey(r);await idb.set(k,u);LPH.set(k,u);return u;
+}
+
 /* ---------- Base de leurres et d'appâts ---------- */
 /* [marque, modèle, type] ; type → technique : S souple, N nageur, F surface, M métal/jig, T turlutte, A appât, P plume/mouche */
 const LURE_T={S:['Leurre souple','Leurre souple'],N:['Poisson nageur','Poisson nageur'],F:['Leurre de surface','Leurre de surface'],M:['Métal / jig','Métal / jig'],T:['Turlutte','Turlutte'],A:['Appât naturel','Appât naturel'],P:['Plume / mouche','Mouche']};
@@ -2649,6 +2684,7 @@ function lurePicker(c){
   const r=c.lureRef||null;
   return `<div class="full lpick"><label>Leurre / appât<input id="lureQ" autocomplete="off" value="${esc(r?lureName(r):c.lure||'')}" placeholder="Tape un nom : black minnow, spook, arénicole…"></label>
    <div class="lres" id="lureRes"></div>
+   <div class="lprev" id="lurePrev"></div>
    <div class="lmeta" id="lureMeta" ${r||c.lure?'':'hidden'}><input id="lSize" inputmode="decimal" placeholder="Taille (cm)" value="${esc(r&&r.size||'')}"><input id="lWeight" inputmode="decimal" placeholder="Poids (g)" value="${esc(r&&r.weight||'')}"><input id="lColor" list="lcolors" placeholder="Couleur" value="${esc(r&&r.color||'')}">
    <datalist id="lcolors">${[...new Set((DB.catches||[]).map(x=>x.lureRef&&x.lureRef.color).filter(Boolean).concat(['Blanc','Naturel','Kaki','Sardine','Maquereau','Lançon','Chartreuse','Rose','Noir','Bleu argent','Holo']))].map(v=>`<option value="${esc(v)}">`).join('')}</datalist></div>
    <input type="hidden" name="lure" value="${esc(c.lure||'')}"></div>`;
@@ -2656,14 +2692,20 @@ function lurePicker(c){
 function lurePickerBind(c,f){
   const q=$('#lureQ'),res=$('#lureRes'),meta=$('#lureMeta');let sel=c.lureRef?{...c.lureRef}:null;
   const used=()=>{const m={};(DB.catches||[]).filter(x=>x.lureRef).sort((a,b)=>b.time-a.time).forEach(x=>{const k=norm(lureName(x.lureRef));if(!m[k])m[k]=x.lureRef});return Object.values(m).slice(0,6)};
+  const lp=$('#lurePrev');
+  const prev=()=>{if(!sel){lp.innerHTML='';return}const k=lurePhKey(sel);
+    lp.innerHTML=`${lureImgHTML(sel,112,56)}<div style="min-width:0"><b>${esc(lureName(sel))}</b><div class="sub">${esc(LURE_T[sel.t]?LURE_T[sel.t][0]:'')}</div>
+      <label class="btn sm" style="margin-top:6px">📷 <span id="lphT">${LPH.get(k)?'Changer la photo':'Ajouter ma photo'}</span><input type="file" accept="image/*" hidden id="lphF"></label></div>`;
+    fillLureImgs(lp).then(()=>{const t=$('#lphT');if(t&&LPH.get(k))t.textContent='Changer la photo'});
+    $('#lphF').onchange=async e=>{const fl=e.target.files[0];if(!fl)return;await setLurePhoto(sel,fl);prev();toast('Photo enregistrée pour ce leurre')}};
   const sync=()=>{if(sel){sel.size=$('#lSize').value.trim();sel.weight=$('#lWeight').value.trim();sel.color=$('#lColor').value.trim()}f.lure.value=sel?lureLabel(sel):q.value.trim();c._lureRef=sel};
-  const show=list=>{res.innerHTML=list.map((x,i)=>`<button type="button" data-i="${i}"><b>${esc(lureName(x))}</b> <span class="sub">${esc(LURE_T[x.t]?LURE_T[x.t][0]:'')}${x.mine?' · mon leurre':''}${x.size?' · '+esc(lureLabel(x).split(' · ').slice(1).join(' · ')):''}</span></button>`).join('')+
+  const show=list=>{res.innerHTML=list.map((x,i)=>`<button type="button" data-i="${i}">${lureImgHTML(x,44,22)}<b>${esc(lureName(x))}</b> <span class="sub">${esc(LURE_T[x.t]?LURE_T[x.t][0]:'')}${x.mine?' · mon leurre':''}${x.size?' · '+esc(lureLabel(x).split(' · ').slice(1).join(' · ')):''}</span></button>`).join('')+
       (q.value.trim().length>1&&!list.some(x=>norm(lureName(x))===norm(q.value))?`<button type="button" data-new="1">➕ Ajouter « ${esc(q.value.trim())} » à mes leurres</button>`:'');
-    res.style.display=res.innerHTML?'block':'none';
+    res.style.display=res.innerHTML?'block':'none';fillLureImgs(res);
     res.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>pick(list[+b.dataset.i]));
     const nb=res.querySelector('[data-new]');if(nb)nb.onclick=()=>newLure()};
   const pick=x=>{sel={b:x.b,m:x.m,t:x.t,size:x.size||'',weight:x.weight||'',color:x.color||''};q.value=lureName(sel);$('#lSize').value=sel.size;$('#lWeight').value=sel.weight;$('#lColor').value=sel.color;
-    meta.hidden=false;res.style.display='none';if(LURE_T[x.t]&&f.tech)f.tech.value=LURE_T[x.t][1];sync();(sel.size?$('#lColor'):$('#lSize')).focus()};
+    meta.hidden=false;res.style.display='none';if(LURE_T[x.t]&&f.tech)f.tech.value=LURE_T[x.t][1];sync();prev();(sel.size?$('#lColor'):$('#lSize')).focus()};
   const newLure=()=>{const v=q.value.trim(),parts=v.split(' ');
     openSub(`<b>Nouveau leurre</b><div class="form" style="margin-top:8px"><label>Marque<input id="nlB" value="${esc(parts.length>1?parts[0]:'')}"></label><label>Modèle<input id="nlM" value="${esc(parts.length>1?parts.slice(1).join(' '):v)}"></label>
       <label class="full">Type<select id="nlT">${Object.entries(LURE_T).map(([k,[l]])=>`<option value="${k}">${l}</option>`).join('')}</select></label></div>
@@ -2671,9 +2713,9 @@ function lurePickerBind(c,f){
     $('#nlX').onclick=closeSub;$('#nlOk').onclick=()=>{const b=$('#nlB').value.trim()||'—',m=$('#nlM').value.trim(),t=$('#nlT').value;if(!m)return;closeSub();pick({b,m,t,mine:1})}};
   const openSub=h=>{let d=$('#lsub');if(!d){d=document.createElement('div');d.id='lsub';d.className='lsub';res.after(d)}d.innerHTML=h;res.style.display='none'};
   const closeSub=()=>{const d=$('#lsub');if(d)d.remove()};
-  q.oninput=()=>{sel=null;meta.hidden=!q.value.trim();sync();const v=q.value.trim();show(v?lureSearch(v):used())};
+  q.oninput=()=>{sel=null;prev();meta.hidden=!q.value.trim();sync();const v=q.value.trim();show(v?lureSearch(v):used())};
   q.onfocus=()=>{if(!q.value.trim())show(used())};
-  ['lSize','lWeight','lColor'].forEach(id=>$('#'+id).oninput=sync);
+  ['lSize','lWeight','lColor'].forEach(id=>$('#'+id).oninput=sync);$('#lColor').addEventListener('input',()=>{const k=sel&&lurePhKey(sel);if(sel&&!LPH.get(k))prev()});prev();
   document.addEventListener('click',e=>{if(!e.target.closest('.lpick'))res.style.display='none'},{once:false});
 }
 /* Clé d'agrégation pour les stats : marque + modèle (sans taille ni couleur) */

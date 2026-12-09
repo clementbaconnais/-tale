@@ -39,12 +39,12 @@ function updateHero(first){
   const th=$('#hth');if(th&&h.sst!=null)th.style.transform=`scaleY(${Math.max(.15,Math.min(1,(h.sst+2)/26)).toFixed(2)})`;
   const ct=$('#ctime');if(ct)ct.textContent=S.t==null?'Détails · maintenant':'Détails · '+fD(h.t)+' '+fT(h.t);
   const cg=$('#cgrid');if(cg&&!first)cg.innerHTML=gridHTML(h);
-  const ctx={hab:S.sub},list=SPECIES.map(P).map(sp=>({sp,s:score(sp,h,ctx).s}));
-  const box=$('#gauges');if(box){const near=new Set(SPECIES.filter(sp=>spLocal(sp).r>=SP_MIN).map(sp=>sp.id)),order=[...list].sort((a,b)=>(near.has(b.sp.id)-near.has(a.sp.id))||((near.has(b.sp.id)&&isTarget(b.sp.id))-(near.has(a.sp.id)&&isTarget(a.sp.id)))||(b.s-a.s));ptBest(list);
-    order.forEach(({sp,s},i)=>{const b=box.querySelector(`[data-g2="${sp.id}"]`);if(!b)return;b.style.order=i;const ring=b.querySelector('.ring');
-      const apply=()=>{ring.style.strokeDashoffset=(169.6*(1-s/100)).toFixed(1);ring.style.stroke=s>=70?'var(--mag)':s>=50?'var(--sea)':'#8fa3aa'};
+  const ctx={hab:S.sub},list=SPECIES.map(P).map(sp=>{const sc=score(sp,h,ctx).s,L0=spLocal(sp);return {sp,sc,L0,s:spChance(sp,sc,L0)}});
+  const box=$('#gauges');if(box){const near=new Set(SPECIES.filter(sp=>spLocal(sp).r>=SP_MIN).map(sp=>sp.id)),order=[...list].sort((a,b)=>(spTier(b.L0.r)-spTier(a.L0.r))||((near.has(b.sp.id)&&isTarget(b.sp.id))-(near.has(a.sp.id)&&isTarget(a.sp.id)))||(b.s-a.s));ptBest(list);
+    order.forEach(({sp,s},i)=>{const b=box.querySelector(`[data-g2="${sp.id}"]`);if(!b)return;b.style.order=i;b.classList.toggle('poss',spTier(list.find(x=>x.sp.id===sp.id).L0.r)===1);const ring=b.querySelector('.ring');
+      const q=chanceQ(s),apply=()=>{ring.style.strokeDashoffset=(169.6*(1-s/100)).toFixed(1);ring.style.stroke=q[2]};
       if(first)requestAnimationFrame(()=>requestAnimationFrame(apply));else apply();
-      countTo(b.querySelector('.sc'),s)});}
+      const scEl=b.querySelector('.sc');scEl.textContent=q[1];scEl.style.color=q[2];const L1=list.find(x=>x.sp.id===sp.id);b.title=`Chances ${s}/100 · conditions du moment ${L1.sc}/100 · présence ici ${Math.round(L1.L0.r*100)} %${L1.L0.fb!=null?' (ton avis : '+SP_FB_WORD[L1.L0.fb].toLowerCase()+')':''}`});}
 }
 
 function winCard(sp,w){

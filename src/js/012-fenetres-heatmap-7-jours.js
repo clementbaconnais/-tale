@@ -54,6 +54,7 @@ function renderWin(){
   const m=new Date().getMonth(),closed=sp.closure&&sp.closure.includes(m);
   const chipL=all.map(x=>({...x,near:spLocal(x.sp).r>=SP_MIN})).sort((a,b)=>(b.near-a.near)||((b.near&&isTarget(b.sp.id))-(a.near&&isTarget(a.sp.id)))||(b.best.s-a.best.s));
   el.innerHTML=`<div class="chips" id="wsp">${chipL.map((x,i)=>`${i&&!x.near&&chipL[i-1].near?'<span class="chipsep">peu probables ici</span>':''}<button class="chip${x.near?'':' far'}${isTarget(x.sp.id)?' tgt':''}" data-s="${x.sp.id}" aria-pressed="${x.sp.id===sp.id}">${esc(x.sp.name)} <small style="background:${qual(x.best.s)[2]};color:${qual(x.best.s)[3]}">${x.best.s}</small></button>`).join('')}</div>
+  <div class="fbrow"><span>Ici, ${esc(sp.name.toLowerCase())}, tu en prends :</span>${SP_FB_WORD.map((w,v)=>`<button class="chip" data-fb="${v}" aria-pressed="${spFeedback(sp.id)?.v===v}">${w}</button>`).join('')}</div>
   <div class="sumcard">${sum||''}</div>
   <h3>Jour par jour</h3>
   <div class="dayhead"><span></span><span class="ticks"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span></span><span></span></div>
@@ -68,6 +69,7 @@ function renderWin(){
   <div class="row" style="margin-bottom:6px">${sp.min?`<span class="badge">Taille min. ${sp.min} cm</span>`:''}${sp.recfishing?'<span class="badge mag">Déclaration RecFishing</span>':''}${closed?'<span class="badge warn">Période de fermeture</span>':''}${sp.personal?`<span class="badge mag">Indice personnel</span>`:''}</div>
   ${sp.closureTxt?`<p class="sub" style="margin-top:0">${esc(sp.closureTxt)}</p>`:''}
   <p class="note">L'indice (0 à 100) combine saison, température de l'eau, marée et coefficient, lumière, houle, pression, lune, vent et nature du fond, selon les préférences connues de chaque espèce. C'est une aide pour choisir quand sortir, pas une garantie.</p>`;
+  el.querySelectorAll('[data-fb]').forEach(b=>b.onclick=()=>{setSpFeedback(sp.id,+b.dataset.fb);toast(spFeedback(sp.id)?'Noté : '+SP_FB_WORD[+b.dataset.fb].toLowerCase()+' ici (rayon de 8 km)':'Avis retiré');renderWin();renderCond()});
   el.querySelectorAll('[data-s]').forEach(b=>b.onclick=e=>{e.preventDefault();S.sel=b.dataset.s;renderWin();const c=$('#wsp [aria-pressed=true]');if(c&&c.scrollIntoView)c.scrollIntoView({inline:'center',block:'nearest'})});
   const sel=$('#wsp [aria-pressed=true]');if(sel&&sel.scrollIntoView)sel.scrollIntoView({inline:'center',block:'nearest'});
   el.querySelectorAll('.dayrow[data-t]').forEach(b=>b.onclick=()=>{if(!b.dataset.t)return;S.t=+b.dataset.t;renderTimebar();onTime();renderWin()});

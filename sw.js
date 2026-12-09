@@ -3,7 +3,7 @@
    - reste de la coque (Leaflet, icônes) : servie depuis le cache, mise à jour en arrière-plan
    - données (météo, marée, profondeurs, Shom) : réseau d'abord, cache si pas de réseau
    - tuiles de carte consultées : cache d'abord, limité en nombre */
-const V = 'etale-v18';
+const V = 'etale-v19';
 const OFFLINE = 'etale-offline'; // zones téléchargées par l'utilisateur : jamais purgé automatiquement
 const SHELL = V + '-shell', DATA = V + '-data', TILES = V + '-tiles';
 const SHELL_URLS = [
@@ -26,7 +26,7 @@ async function trim(name, max) {
   for (let i = 0; i < keys.length - max; i++) await c.delete(keys[i]);
 }
 const isTile = u => /\/tile\/|wmts|basemaps\.cartocdn|tiles\.openseamap|GetMap|gibs\./i.test(u) && !/GetCapabilities|GetFeature/i.test(u);
-const isData = u => /open-meteo\.com|rest\.emodnet|services\.data\.shom\.fr.*(GetFeature|wfs)|wxs\.ofb\.fr.*GetFeature|photon\.komoot|data\.geopf\.fr\/geocodage/i.test(u);
+const isData = u => /overpass-api\.de|open-meteo\.com|rest\.emodnet|services\.data\.shom\.fr.*(GetFeature|wfs)|wxs\.ofb\.fr.*GetFeature|photon\.komoot|data\.geopf\.fr\/geocodage/i.test(u);
 
 self.addEventListener('fetch', e => {
   const req = e.request;

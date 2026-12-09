@@ -74,6 +74,10 @@ main{display:grid;grid-template-columns:minmax(0,1fr) 440px;height:calc(100% - 5
 #measure{position:fixed;inset:0;z-index:4500;background:#000c;display:grid;place-items:center;padding:12px}#measure .mbox{background:var(--panel);border-radius:14px;padding:12px;max-width:100%;max-height:100%;overflow:auto}#measure canvas{display:block;max-width:100%;touch-action:none;border-radius:8px;cursor:crosshair}
 #bnav button[data-dot="1"]::after{content:"";position:absolute;top:8px;left:calc(50% + 8px);width:8px;height:8px;border-radius:50%;background:var(--mag)}
 .qact{grid-template-columns:1fr 1fr!important}
+.toplab{width:auto!important;height:auto!important}.toplab span{display:inline-block;transform:translate(-50%,-50%);white-space:nowrap;font:italic 600 12px 'Barlow Semi Condensed',sans-serif;color:#0b3b4f;text-shadow:0 0 3px #fff,0 0 3px #fff,0 0 2px #fff;cursor:pointer;padding:2px 3px}
+.toplab.hasorig span{text-decoration:underline dotted #0b3b4f;text-underline-offset:3px}.toplab.mine span{color:#c0136c}
+html.night .toplab span{color:#ffd9d9;text-shadow:0 0 3px #000,0 0 3px #000}
+#map.hidetop .toplab{display:none}
 .updbar{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top) + 10px);z-index:6000;background:var(--panel);color:var(--ink);border:2px solid var(--mag);border-radius:999px;padding:6px 8px 6px 16px;display:flex;gap:10px;align-items:center;font:600 14px Barlow,sans-serif;box-shadow:0 6px 20px #0003;white-space:nowrap}
 .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none;margin:0 -2px}.chips::-webkit-scrollbar{display:none}.chips .chip{flex:none;white-space:nowrap}.chip small{border-radius:6px;padding:1px 5px;margin-left:5px;font:700 12px 'Barlow Semi Condensed',sans-serif}
 .sumcard{background:var(--soft);border-radius:14px;padding:12px 14px;margin:8px 0 4px}.sumk{font-size:13px;color:var(--mute)}.sumv{font:700 23px/1.2 'Barlow Semi Condensed',sans-serif;margin-top:2px}.sumcard a{color:var(--mag)}
@@ -932,6 +936,7 @@ function renderCond(){
   <h3 id="ctime">Détails</h3>
   <div class="grid" id="cgrid">${gridHTML(h)}</div>
   ${nextEx.length?`<p class="sub" style="margin-top:8px">Prochaines marées : ${nextEx.map(e=>`<b>${e.type}</b> ${fD(e.t)===fD(Date.now())?'':fD(e.t)+' '}${fT(e.t)}${e.coef?' <span class="badge">coef '+e.coef+'</span>':''}`).join(' · ')}</p>`:''}
+  ${placeSection()}
   <h3>Coupe du fond</h3>
   <div id="xsec">${crossHTML()}</div>
   <h3>Pourquoi ce spot ?</h3>
@@ -948,6 +953,7 @@ function renderCond(){
   el.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>viewAs(b.dataset.view));
   $('#bSpot').onclick=()=>spotForm(S.spotId?DB.spots.find(s=>s.id===S.spotId):null);
   $('#bShare').onclick=()=>showTab('win',{snap:'full'});
+  placeSectionBind();
   $('#bGo').onclick=()=>{const sp=S.spotId&&DB.spots.find(x=>x.id===S.spotId);navTo({lat:S.pt.lat,lng:S.pt.lon,name:sp?sp.name:'point sélectionné'})};
   $('#bSh').onclick=()=>shareSpots([DB.spots.find(x=>x.id===S.spotId)]);
   el.querySelectorAll('[data-sp]').forEach(b=>b.onclick=()=>{S.sel=b.dataset.sp;showTab('win');renderWin()});
@@ -1473,7 +1479,7 @@ async function importData(e){
   try{const j=JSON.parse(await file.text());if(!Array.isArray(j.spots)||!Array.isArray(j.catches))throw 0;
     const ids=new Set(DB.spots.map(s=>s.id)),cids=new Set(DB.catches.map(c=>c.id));
     j.spots.forEach(s=>{if(!ids.has(s.id))DB.spots.push(s)});j.catches.forEach(c=>{if(!cids.has(c.id))DB.catches.push(c)});
-    for(const k of ['tracks','sonar','outings','chasses'])if(Array.isArray(j[k])){DB[k]=DB[k]||[];const has=new Set(DB[k].map(x=>x.id));j[k].forEach(x=>{if(!has.has(x.id))DB[k].push(x)})}
+    for(const k of ['tracks','sonar','outings','chasses','places'])if(Array.isArray(j[k])){DB[k]=DB[k]||[];const has=new Set(DB[k].map(x=>x.id));j[k].forEach(x=>{if(!has.has(x.id))DB[k].push(x)})}
     for(const [k,v] of Object.entries(j.photos||{}))await idb.set(k,v).catch(()=>{});
     save();drawMarkers();renderLog();toast('Import terminé')}catch(err){toast('Fichier non reconnu')}
 }
@@ -1516,7 +1522,9 @@ const norm=x=>String(x||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,''
 const likePat=q=>'%'+norm(q).replace(/'/g,"''").replace(/[aeiouyc]/g,'_')+'%';
 function geoSources(v){
   const q=encodeURIComponent(v),c=map.getCenter(),pat=encodeURIComponent(`objnam ILIKE '${likePat(v)}'`);
-  const mine=[()=>Promise.resolve(DB.spots.filter(s=>norm(s.name).includes(norm(v))).map(s=>({name:s.name,type:'Mon spot',lat:s.lat,lon:s.lon,z:15,rank:0})))];
+  const mine=[()=>Promise.resolve(DB.spots.filter(s=>norm(s.name).includes(norm(v))).map(s=>({name:s.name,type:'Mon spot',lat:s.lat,lon:s.lon,z:15,rank:0}))),
+    ()=>Promise.resolve((DB.places||[]).filter(s=>norm(s.name).includes(norm(v))).map(s=>({name:s.name,type:'Mon nom de lieu',lat:s.lat,lon:s.lon,z:15,rank:0}))),
+    ()=>Promise.resolve([...NAMES.items.values()].filter(s=>norm(s.name).includes(norm(v))).map(s=>({name:s.name,type:s.type+' · OSM',lat:s.lat,lon:s.lon,z:15,rank:1})))];
   const bal=Object.keys(BAL_T).map(t=>()=>getJSON(`${SHOM_WFS}&typeNames=BALISAGE_BDD_WFS:${t}&cql_filter=${pat}`).then(j=>(j.features||[]).filter(f=>f.properties.objnam).map(f=>({name:f.properties.objnam,type:BAL_T[t]+' · Shom',lat:+f.geometry.coordinates[1],lon:+f.geometry.coordinates[0],z:16,rank:1}))));
   const topo=[()=>getJSON(`${SHOM_WFS}&typeNames=TOPONYMIE_BDD_WFS:toponymes_points__3857_2013&cql_filter=${encodeURIComponent(`nom ILIKE '${likePat(v)}'`)}`).then(j=>(j.features||[]).map(f=>({name:f.properties.nom,type:'Toponyme marin · Shom',lat:+f.geometry.coordinates[1],lon:+f.geometry.coordinates[0],z:15,rank:1})))];
   const osm=[()=>getJSON(`https://photon.komoot.io/api/?q=${q}&limit=10&lang=fr&lat=${c.lat.toFixed(3)}&lon=${c.lng.toFixed(3)}`).then(j=>j.features.map(f=>{const p=f.properties,k=p.osm_key+'='+p.osm_value,t=OSM_T[k]||(p.osm_key==='seamark'?'Balisage':null);
@@ -2363,9 +2371,147 @@ function crossHTML(){
   <p class="note">Profondeurs approximatives (EMODnet, par rapport aux plus basses mers), sur deux lignes de ${kmTxt()} tracées sur la carte. Une roche plus petite que la maille des données (20 à 100 m selon les zones) peut ne pas apparaître : pour les dangers, la carte marine fait foi.</p>`;
 }
 
+/* ====================================================================
+   Toponymie maritime : noms des lieux, glossaire, origine des noms
+   ==================================================================== */
+/* Glossaire : mots qui reviennent dans les noms de lieux marins (français et breton) */
+const GLOSS=[
+ [/\bbasses?\b/,'Basse','Haut-fond rocheux ou sableux qui reste couvert, ou ne découvre qu\'aux plus basses mers. Danger pour la navigation.','Le courant y accélère et forme des remous : poste classique pour le bar et le lieu, surtout à la montante et quand l\'eau recouvre juste le sommet.'],
+ [/\bhaut[- ]fond\b/,'Haut-fond','Remontée du fond, moins profonde que les alentours.','Concentre le courant et la nourriture : souvent du poisson sur les flancs et en aval du courant.'],
+ [/\bplateau\b/,'Plateau','Grande zone de roches peu profonde, souvent semée de têtes qui découvrent.','Beaucoup de postes à la fois ; on pêche les bordures et les passages entre les têtes.'],
+ [/\bchaussee\b/,'Chaussée','Alignement de roches et de hauts-fonds qui forme comme une digue sous-marine.','Le courant s\'y engouffre aux passages : postes à prédateurs, mais navigation délicate.'],
+ [/\bbanc\b/,'Banc','Accumulation de sable ou de vase, parfois de coquilles, qui remonte le fond.','Zone de poissons plats, de lançons et de seiches ; le bar chasse sur les bordures.'],
+ [/\b(roches?|rochers?)\b/,'Roche, rocher','Roche isolée, émergée ou sous l\'eau.','Abri et garde-manger : crustacés, petits poissons, donc prédateurs autour.'],
+ [/\b(pierres?)\b/,'Pierre','Rocher, souvent isolé, dans les noms anciens de la côte.','Même intérêt qu\'une roche : on pêche autour et dans les remous.'],
+ [/\bjument\b/,'Jument','Nom fréquent de roches sur la côte atlantique ; « la Grande » et « la Petite Jument » vont souvent par paire.','Roches battues : du remous et de l\'écume, appréciés du bar par mer formée.'],
+ [/\b(ile|ilot|iles|ilots)\b/,'Île, îlot','Terre qui reste émergée à marée haute.','Les pointes et les passes entre l\'île et la côte concentrent le courant.'],
+ [/\b(pointe|pte)\b/,'Pointe','Avancée de la côte dans la mer.','Le courant contourne la pointe et crée des remous : poste de bord classique.'],
+ [/\b(anse|baie|crique)\b/,'Anse, baie','Échancrure de la côte, plus ou moins abritée.','Eau plus calme ; mulets, plats et bar en maraude, surtout par mauvais temps au large.'],
+ [/\b(passe|pertuis|goulet|chenal)\b/,'Passe, chenal','Passage entre deux terres ou deux hauts-fonds, où l\'eau est canalisée.','Courant fort : les prédateurs attendent les proies portées par le flot.'],
+ [/\b(traict|traicts)\b/,'Traict','Bras de mer peu profond qui se remplit et se vide à chaque marée (Le Croisic).','Vasières et chenaux : mulets, bar et poissons plats y entrent avec le flot.'],
+ [/\betier\b/,'Étier','Chenal qui relie la mer aux marais salants.','À la descente, l\'eau des marais sort chargée de nourriture : bar et mulets en embuscade.'],
+ [/\b(tourelle|balise|bouee|phare|feu)\b/,'Tourelle, balise, phare','Ouvrage qui signale un danger ou un passage.','Il marque souvent une roche ou un haut-fond : la structure à pêcher est juste à côté.'],
+ [/\b(men|maen|mein)\b/,'Men (breton)','« Pierre, rocher ».','Comme une roche : on pêche autour.'],
+ [/\b(karreg|carreg|garreg)\b/,'Karreg (breton)','« Rocher », souvent un rocher en mer.','Comme une roche : on pêche autour.'],
+ [/\b(beg|bec)\b/,'Beg (breton)','« Pointe », littéralement « bec ».','Courant et remous autour de la pointe.'],
+ [/\b(pen|penn)(?=[a-z ]|$)/,'Pen (breton)','« Bout, tête, extrémité » : souvent une pointe.','Courant et remous autour de la pointe.'],
+ [/\b(enez|inis)\b/,'Enez (breton)','« Île ».',''],
+ [/\b(poul|pouliguen)\b/,'Poul (breton)','« Mare, creux, anse, mouillage ».',''],
+ [/(gwenn|guen)\b/,'Gwenn (breton)','« Blanc », parfois « sacré ».',''],
+ [/\b(bihan)\b/,'Bihan (breton)','« Petit ».',''],
+ [/\b(meur|braz|bras)\b/,'Meur, bras (breton)','« Grand ».',''],
+ [/\b(toull|toul)\b/,'Toull (breton)','« Trou, creux ».',''],
+ [/\b(grand|grande|petit|petite)\b/,'Grand, petit','Deux roches ou basses voisines portent souvent le même nom, distingué par la taille.','Les deux forment souvent un même ensemble : le passage entre elles peut être un poste.']
+];
+function glossHits(name){const n=norm(name).replace(/[’']/g,' ');const out=[];for(const [re,t,d,p] of GLOSS)if(re.test(n)&&!out.some(o=>o.t===t))out.push({t,d,p});return out}
+
+/* Origine des noms : fiches vérifiées, avec niveau de certitude et sources */
+const TOPO=[
+ {k:['evens','ile des evens','les evens'],n:'Les Évens',lvl:'hypothese',
+  txt:"Récif à la sortie de la baie du Pouliguen, sur la commune de La Baule-Escoublac. L'île s'est d'abord appelée « le Levain ». L'origine du nom reste discutée : une explication locale parle d'une ancienne boulangerie, ce qui collerait avec « Levain », mais rien ne le prouve. Au XXe siècle, l'îlot a accueilli un café, un dépôt d'essence pour hydravions, puis en 1962 un « État libre des Évens » symbolique.",
+  src:[['Wikipédia : Les Évens','https://fr.wikipedia.org/wiki/Les_%C3%89vens'],['La vie à La Baule (blog)','https://lavielabaule.blogspot.com/2021/03/baie-de-la-baule-lile-des-evens-fut-un.html']]},
+ {k:['grand charpentier','phare du grand charpentier','le grand charpentier'],n:'Le Grand Charpentier',lvl:'inconnu',
+  txt:"Le phare a été construit de 1884 à 1887, à 1,3 mille de la pointe de Chémoulin, pour baliser le chenal de l'estuaire de la Loire. Son nom breton actuel, « Tour-tan ar C'halvez Meur », est la traduction mot à mot (« phare du Grand Charpentier ») et ne dit rien de l'origine. Pourquoi « charpentier » ? Aucune source sérieuse trouvée pour l'instant.",
+  src:[['Musée du patrimoine : phare du Grand-Charpentier','https://museedupatrimoine.fr/leuchtturm-des-grand-charpenters-loire-atlantique/15694.html?lang=fr'],['OpenStreetMap (nom breton)','https://www.openstreetmap.org/node/1370799553']]},
+ {k:['penchateau','pointe de penchateau'],n:'Penchâteau',lvl:'atteste',
+  txt:"Littéralement « la pointe fortifiée » : pen (pointe, en breton) + château (fortification). La pointe porte un camp fortifié de l'âge du fer, vers 500 avant J.-C.",
+  src:[['Le Pouliguen, diagnostic AVAP (2014)','https://www.lepouliguen.fr/wp-content/uploads/2019/08/avap_Diagnostic-LePouliguen-janv2014.pdf']]},
+ {k:['le pouliguen','pouliguen','baie du pouliguen'],n:'Le Pouliguen',lvl:'atteste',
+  txt:"Du breton poul (mare, creux, anse, mouillage) et gwenn (blanc), avec le diminutif -ig : « la petite anse blanche ». En breton : Ar Poulgwenn.",
+  src:[['Le Pouliguen, diagnostic AVAP (2014)','https://www.lepouliguen.fr/wp-content/uploads/2019/08/avap_Diagnostic-LePouliguen-janv2014.pdf']]},
+ {k:['la baule','baie de la baule','la baule-escoublac'],n:'La Baule',lvl:'atteste',
+  txt:"La « Bôle » était un lieu-dit du littoral, face à Escoublac. En breton guérandais, le mot désignait un rivage marécageux recouvert aux grandes marées.",
+  src:[['Ville de La Baule-Escoublac : histoire','https://labaule.fr/municipalite/patrimoine/la-baule-historique/pdf']]},
+ {k:['la banche','plateau de la banche','phare de la banche','banche'],n:'Plateau de la Banche',lvl:'inconnu',
+  txt:"Plateau rocheux d'environ 4 hectares au large de La Baule, qui n'émerge que de quelques décimètres aux plus basses mers. Une tourelle y a été bâtie en 1825, puis le phare de 1862 à 1865, peint de bandes noires et blanches en 1893 pour le distinguer du Four et du Grand-Charpentier. L'origine du nom « Banche » n'est pas documentée dans les sources consultées.",
+  src:[['Inventaire Pays de la Loire : phare de la Banche','https://gertrude.paysdelaloire.fr/dossier/pdf/65b30a6f-0d34-4c62-af98-e6fbbb0cb3f1/phare-de-la-banche-etablissement-de-signalisation-maritime-n-851000.pdf']]},
+ {k:['pierre percee','ile de la pierre percee','la pierre percee'],n:'Pierre Percée',lvl:'atteste',
+  txt:"Nom descriptif : un rocher percé d'une arche. L'îlot, face à la plage Sainte-Marguerite à Pornichet, est le décor du roman « La Roche aux mouettes » de Jules Sandeau.",
+  src:[['Ville de Pornichet : plage Sainte-Marguerite','https://www.pornichet.fr/en/cite-oceane/plages/plage-sainte-marguerite']]}
+];
+const TOPO_LVL={atteste:['Attesté','#1f9d55'],hypothese:['Hypothèse','#d18f00'],inconnu:['Origine inconnue','#8a99a3']};
+const topoKey=n=>norm(n).replace(/[’'\-]/g,' ').replace(/\s+/g,' ').trim();
+function topoFind(name){const k=topoKey(name);return TOPO.find(t=>t.k.includes(k))||TOPO.find(t=>t.k.some(x=>k.endsWith(' '+x)||k===x))}
+
+/* Noms des lieux visibles sur la carte : OpenStreetMap (Overpass), à partir du zoom 12 */
+const NAMES={layer:L.layerGroup(),items:new Map(),done:new Set(),busy:false,t:null};
+overlays['Noms des lieux (OSM)']=NAMES.layer.addTo(map);
+const OVP='https://overpass-api.de/api/interpreter';
+function namesTypeOf(t){if(t['seamark:type'])return ({rock:'Roche',obstruction:'Obstruction',wreck:'Épave',light_minor:'Feu',light_major:'Phare',landmark:'Amer',beacon_cardinal:'Balise cardinale',beacon_isolated_danger:'Balise de danger isolé',buoy_cardinal:'Bouée cardinale'})[t['seamark:type']]||'Balisage';
+  return ({reef:'Récif',rock:'Roche',bare_rock:'Roche',shoal:'Haut-fond',islet:'Îlot',island:'Île',cape:'Pointe',bay:'Baie',strait:'Passage'})[t.natural||t.place]||'Lieu'}
+async function namesLoad(){
+  if(!map.hasLayer(NAMES.layer)||map.getZoom()<12||NAMES.busy)return;
+  const b=map.getBounds(),z=.1,keys=[];
+  for(let la=Math.floor(b.getSouth()/z)*z;la<b.getNorth();la+=z)for(let lo=Math.floor(b.getWest()/z)*z;lo<b.getEast();lo+=z){const k=la.toFixed(1)+','+lo.toFixed(1);if(!NAMES.done.has(k))keys.push([k,la,lo])}
+  if(!keys.length)return;if(keys.length>12)return;
+  NAMES.busy=true;
+  const s=Math.min(...keys.map(x=>x[1])),w=Math.min(...keys.map(x=>x[2])),n=Math.max(...keys.map(x=>x[1]))+z,e=Math.max(...keys.map(x=>x[2]))+z,bb=`${s.toFixed(2)},${w.toFixed(2)},${n.toFixed(2)},${e.toFixed(2)}`;
+  const q=`[out:json][timeout:20];(nwr["name"]["natural"~"^(reef|rock|bare_rock|shoal|islet|cape|bay|strait)$"](${bb});nwr["name"]["place"~"^(islet|island)$"](${bb});nwr["seamark:name"](${bb}););out center tags 400;`;
+  try{const r=await fetch(OVP,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});if(!r.ok)throw 0;const j=await r.json();
+    keys.forEach(k=>NAMES.done.add(k[0]));
+    for(const el of j.elements||[]){const t=el.tags||{},nm=t.name||t['seamark:name'];if(!nm)continue;const la=el.lat??(el.center&&el.center.lat),lo=el.lon??(el.center&&el.center.lon);if(la==null)continue;
+      const key=topoKey(nm)+'|'+la.toFixed(3)+','+lo.toFixed(3);if(NAMES.items.has(key))continue;
+      const it={name:nm,br:t['name:br']||null,type:namesTypeOf(t),lat:la,lon:lo,src:'osm',id:el.type+'/'+el.id};NAMES.items.set(key,it);namesMark(it)}
+  }catch(err){}
+  NAMES.busy=false;
+}
+function namesMark(it){
+  const m=L.marker([it.lat,it.lon],{icon:L.divIcon({className:'toplab'+(it.src==='me'?' mine':'')+(topoFind(it.name)?' hasorig':''),html:`<span>${esc(it.name)}</span>`,iconSize:null,iconAnchor:[0,0]}),keyboard:false,zIndexOffset:-200});
+  m.on('click',ev=>{L.DomEvent.stopPropagation(ev);placeCard(it)});it.m=m;NAMES.layer.addLayer(m);
+}
+map.on('moveend',()=>{clearTimeout(NAMES.t);NAMES.t=setTimeout(namesLoad,500)});
+map.on('zoomend',()=>{const z=map.getZoom();$('#map').classList.toggle('hidetop',z<12)});
+
+/* Mes noms de lieux */
+const PLM=new Map();
+function placesDraw(){PLM.forEach(m=>NAMES.layer.removeLayer(m));PLM.clear();(DB.places||[]).forEach(p=>{const it={...p,src:'me',type:'Mon nom de lieu'};namesMark(it);PLM.set(p.id,it.m)})}
+function placeForm(p){
+  const isNew=!p;p=p||{id:uid(),name:'',lat:S.pt.lat,lon:S.pt.lon,note:''};
+  openModal(`<div class="mhead"><h2>${isNew?'Nommer ce lieu':'Mon nom de lieu'}</h2></div>
+   <form class="form" id="plf"><label class="full">Nom<input name="name" required value="${esc(p.name)}" placeholder="ex. Basse Saint-François"></label>
+   <label class="full">Ce que tu sais du nom ou du lieu<textarea name="note" placeholder="Origine du nom, histoire, ce qu'on y pêche…">${esc(p.note||'')}</textarea></label>
+   <div class="full row" style="justify-content:space-between">${isNew?'<span></span>':'<button type="button" class="btn" id="pldel">Supprimer</button>'}<div class="row"><button type="button" class="btn" data-x>Annuler</button><button class="btn pri">Enregistrer</button></div></div></form>
+   <p class="note">Le nom s'affiche sur ta carte et devient cherchable. Il reste sur ton appareil.</p>`,{compact:true});
+  $('#plf').onsubmit=e=>{e.preventDefault();const fd=new FormData(e.target);p.name=fd.get('name').trim();p.note=fd.get('note').trim();if(!p.name)return;
+    DB.places=DB.places||[];if(isNew)DB.places.push({id:p.id,name:p.name,lat:p.lat,lon:p.lon,note:p.note});else{const q=DB.places.find(x=>x.id===p.id);Object.assign(q,{name:p.name,note:p.note})}
+    save();closeModal();placesDraw();toast('Nom enregistré');if(NAV.tab==='cond')renderCond()};
+  const d=$('#pldel');if(d)d.onclick=()=>{DB.places=DB.places.filter(x=>x.id!==p.id);save();closeModal();placesDraw();if(NAV.tab==='cond')renderCond()};
+}
+/* Le nom connu le plus proche d'un point (OSM chargé ou mes noms), dans un rayon donné */
+function nameNear(lat,lon,r=250){let best=null,bd=r;
+  const all=[...NAMES.items.values(),...(DB.places||[]).map(p=>({...p,src:'me',type:'Mon nom de lieu'}))];
+  for(const it of all){const d=hav({lat,lng:lon},{lat:it.lat,lng:it.lon});if(d<bd||(it.src==='me'&&d<r&&(!best||best.src!=='me'))){bd=d;best={...it,d}}}
+  return best}
+
+/* Fiche d'un nom */
+function topoHTML(it){
+  const o=topoFind(it.name)||(it.br&&topoFind(it.br)),g=glossHits(it.name+' '+(it.br||''));
+  return `${it.br?`<p class="sub" style="margin:2px 0 8px">En breton : <b>${esc(it.br)}</b></p>`:''}
+  ${it.note?`<div class="why" style="margin:6px 0"><div class="sub"><b>Ta note</b></div>${esc(it.note)}</div>`:''}
+  <div class="sub" style="margin-top:6px"><b>Origine du nom</b> ${o?`<span class="qb" style="background:${TOPO_LVL[o.lvl][1]};color:#fff">${TOPO_LVL[o.lvl][0]}</span>`:''}</div>
+  ${o?`<p style="margin:4px 0">${esc(o.txt)}</p><div class="sub">Sources : ${o.src.map(([t,u])=>`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join(' · ')}</div>`:`<p class="sub" style="margin:4px 0">Pas encore de fiche vérifiée pour ce nom. Si tu connais son histoire, ajoute-la avec « Nommer ce lieu » : ta note s'affichera ici.</p>`}
+  ${g.length?`<div class="sub" style="margin-top:10px"><b>Ce que disent les mots</b></div>${g.map(x=>`<div style="margin:6px 0"><b>${esc(x.t)}</b> : ${esc(x.d)}${x.p?`<div class="sub">🎣 ${esc(x.p)}</div>`:''}</div>`).join('')}`:''}`;
+}
+function placeCard(it){
+  openModal(`<div class="row mhead" style="justify-content:space-between"><div><h2>${esc(it.name)}</h2><div class="sub">${esc(it.type)}${it.src==='osm'?' · OpenStreetMap':''}</div></div><button class="btn sm" data-x>Fermer</button></div>
+   ${topoHTML(it)}
+   <div class="row" style="margin-top:12px"><button class="btn pri" id="pcSel">Voir la fiche du point</button>${it.src==='me'?'<button class="btn" id="pcEd">Modifier</button>':''}</div>
+   ${it.src==='osm'?'<p class="note">Nom et position : © contributeurs OpenStreetMap (licence ODbL).</p>':''}`,{compact:true});
+  $('#pcSel').onclick=()=>{closeModal();selectPoint.label=it.name;selectPoint(it.lat,it.lon,null);showTab('cond')};
+  const ed=$('#pcEd');if(ed)ed.onclick=()=>{closeModal();placeForm((DB.places||[]).find(x=>x.id===it.id))};
+}
+/* Section « Nom du lieu » de la fiche Spot */
+function placeSection(){
+  if(!S.pt)return '';const it=nameNear(S.pt.lat,S.pt.lon);
+  if(!it)return `<h3>Nom du lieu</h3><p class="sub">Aucun nom connu à moins de 250 m. <a href="#" id="plNew">Nommer ce lieu</a></p>`;
+  return `<h3>Nom du lieu : ${esc(it.name)}</h3><div class="sub" style="margin-top:-4px">${esc(it.type)}${it.d>30?' · à '+r0(it.d)+' m':''}</div>${topoHTML(it)}
+   <p class="sub" style="margin-top:8px">${it.src==='me'?`<a href="#" id="plEd" data-id="${it.id}">Modifier mon nom</a>`:'<a href="#" id="plNew">Donner un autre nom à ce point</a>'}</p>`;
+}
+function placeSectionBind(){const a=$('#plNew');if(a)a.onclick=e=>{e.preventDefault();placeForm(null)};const b=$('#plEd');if(b)b.onclick=e=>{e.preventDefault();placeForm((DB.places||[]).find(x=>x.id===b.dataset.id))}}
+
 /* ---------- Bandeau de cartes ---------- */
 const BAR=[['base','Carte marine','Carte marine (Shom-IGN)'],['base','Plan','Plan (IGN)'],['base','Photo aérienne','Photo aérienne (IGN)'],['sep'],
- ['wind','Vent','Vent'],['ov','Fonds','Nature des fonds (Shom)'],['ov','Relief','Relief sous-marin détaillé (Shom, Litto3D)'],['ov','Profondeurs','Profondeurs (EMODnet)'],['ov','Épaves','Épaves et obstructions (Shom)'],['ov','Limites pêche','Limites de pêche (Shom)'],['ov','Balisage','Balisage (OpenSeaMap)']];
+ ['wind','Vent','Vent'],['ov','Fonds','Nature des fonds (Shom)'],['ov','Relief','Relief sous-marin détaillé (Shom, Litto3D)'],['ov','Profondeurs','Profondeurs (EMODnet)'],['ov','Épaves','Épaves et obstructions (Shom)'],['ov','Noms','Noms des lieux (OSM)'],['ov','Limites pêche','Limites de pêche (Shom)'],['ov','Balisage','Balisage (OpenSeaMap)']];
 function renderBar(){
   const nOv=Object.entries(overlays).filter(([k,l])=>!/^Mes /.test(k)&&map.hasLayer(l)).length;
   $('#mapbar').innerHTML=`<button class="mchip" id="laybtn"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" style="vertical-align:-3px;margin-right:4px"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg>Couches${nOv?' · '+nOv:''}</button><button class="mchip ${WIND.on?'on':''}" id="windchip" aria-pressed="${WIND.on}">Vent</button><button class="mchip" id="legbtn" style="border-color:var(--mag);color:var(--mag)">Légende</button>`;
@@ -2454,7 +2600,7 @@ function tileURL(layer,x,y,z){
     return l._url+L.Util.getParamString({...l.wmsParams,width:256,height:256,srs:'EPSG:3857',bbox:[x0,y0,x1,y1].join(',')})}
   if(!l._url)return null;return L.Util.template(l._url,{...l.options,x,y,z,s:'a',r:''});
 }
-const LAYER_INFO={'Carte marine (Shom-IGN)':'Carte marine','Plan (IGN)':'Plan','Photo aérienne (IGN)':'Photo aérienne','Nature des fonds (Shom)':'Nature des fonds','Relief sous-marin détaillé (Shom, Litto3D)':'Relief sous-marin','Profondeurs (EMODnet)':'Profondeurs','Épaves et obstructions (Shom)':'Épaves','Limites de pêche (Shom)':'Limites de pêche','Aires marines protégées (OFB)':'Aires protégées','Balisage (OpenSeaMap)':'Balisage'};
+const LAYER_INFO={'Carte marine (Shom-IGN)':'Carte marine','Plan (IGN)':'Plan','Photo aérienne (IGN)':'Photo aérienne','Nature des fonds (Shom)':'Nature des fonds','Relief sous-marin détaillé (Shom, Litto3D)':'Relief sous-marin','Profondeurs (EMODnet)':'Profondeurs','Épaves et obstructions (Shom)':'Épaves','Limites de pêche (Shom)':'Limites de pêche','Aires marines protégées (OFB)':'Aires protégées','Balisage (OpenSeaMap)':'Balisage','Noms des lieux (OSM)':'Noms des lieux'};
 function showLayers(){
   const c=map.getCenter(),z=Math.max(9,Math.min(14,map.getZoom())),[x,y]=(()=>{const n=2**z,r=c.lat*Math.PI/180;return [Math.floor((c.lng+180)/360*n),Math.floor((1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n)]})();
   const baseImg=tileURL(bases['Carte marine (Shom-IGN)'],x,y,z);
@@ -2476,6 +2622,7 @@ function shomLegend(id){
 }
 const sw=(c,t,shape)=>`<div style="display:flex;gap:8px;align-items:center;margin:3px 0"><span style="flex:none;width:22px;height:${shape==='line'?'4px':'16px'};border-radius:${shape==='dot'?'50%':'3px'};background:${c};border:1px solid #0002"></span><span>${t}</span></div>`;
 const LEGENDS={
+ 'Noms des lieux (OSM)':{title:'Noms des lieux',html:`<p>Noms des roches, basses, îles, pointes et marques de balisage issus d'OpenStreetMap, affichés à partir d'un zoom assez proche. Un nom <b>souligné en pointillés</b> a une fiche « Origine du nom » vérifiée. Les noms en <b style="color:#c0136c">rose italique</b> sont ceux que tu as ajoutés toi-même.</p><p>Touche un nom pour voir son origine et ce que disent les mots (basse, plateau, men, beg…).</p>`},
  'Aires marines protégées (OFB)':{title:'Aires marines protégées (OFB)',img:'https://wxs.ofb.fr/geoserver/gestion/wms?service=WMS&version=1.1.1&request=GetLegendGraphic&format=image/png&layer=gestion:ges_omon_amp_ofb_pol_3857_vue',html:`<p>Toutes les aires marines protégées françaises : parcs naturels marins, Natura 2000 en mer, réserves naturelles, parcs nationaux, arrêtés de biotope, zones de protection forte. Les zones se superposent souvent.</p><p>Dans la plupart (Natura 2000, parcs naturels marins), la pêche de loisir est autorisée avec la réglementation générale. Les réserves, cœurs de parc national et zones de protection forte peuvent l'interdire ou la limiter. Touche un point de la carte : l'onglet Spot indique les aires concernées.</p>`},
  'Carte marine (Shom-IGN)':{title:'Carte marine (SCAN Littoral Shom-IGN)',html:`
   <p>C'est la carte du Shom (la mer) assemblée avec la carte IGN au 1:25 000 (la terre).</p>
@@ -2661,7 +2808,7 @@ if('serviceWorker' in navigator&&location.protocol==='https:'){
 addEventListener('offline',()=>toast('Hors ligne : dernières données enregistrées affichées'));addEventListener('online',()=>toast('De nouveau en ligne'));
 if(SANDBOX){const b=document.createElement('div');b.style.cssText='position:fixed;left:12px;right:12px;bottom:12px;z-index:4000;background:#c0136c;color:#fff;padding:12px 16px;border-radius:10px;font-weight:500;box-shadow:0 8px 24px #0005';
   b.innerHTML='Cet aperçu bloque les connexions (météo, recherche, profondeurs). Télécharge le fichier <b>etale.html</b> puis ouvre-le en double-cliquant dessus : il s\'ouvrira dans ton navigateur (Chrome, Edge, Firefox ou Safari).';document.body.appendChild(b)}
-drawMarkers();drawChasses();renderCond();renderWin();renderLog();
+drawMarkers();drawChasses();placesDraw();namesLoad();renderCond();renderWin();renderLog();
 {const cur=lsGet('etale.trk.cur',null);if(cur&&cur.pts){trkStart(cur);toast('Enregistrement de la trace repris')}}
 readSharedSpots();addEventListener('hashchange',readSharedSpots);renderHud();
 try{const l=JSON.parse(localStorage.getItem('etale.last'));if(l){map.setView([l.lat,l.lon],10);selectPoint(l.lat,l.lon)}}catch(e){}

@@ -314,7 +314,7 @@ html.night .toast{background:#1a0406;color:#f2b8b8}
 .curbox{top:calc(env(safe-area-inset-top) + 146px)!important}.gauge.poss{opacity:.72}
 .fbrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:4px 0 10px;font-size:13px;color:var(--mute)}.fbrow span{margin-right:2px}.gauge .sc{font-size:12.5px!important;font-weight:700;white-space:nowrap}.pbs{font-size:12px!important;padding:0 8px!important}
 .cthumb img{width:42px;height:42px;border-radius:50%;object-fit:cover;border:2.5px solid #fff;box-shadow:0 2px 8px #0006;display:block;background:var(--soft);transition:transform .15s}.cthumb:hover img{transform:scale(1.35)}
-.curcv{z-index:451}.mchip.legi{border-color:var(--mag);color:var(--mag);padding-left:9px;padding-right:9px}.mchip.legi svg{vertical-align:-4px}
+.curcv{z-index:451;filter:drop-shadow(0 0 1px rgba(5,18,28,.9)) drop-shadow(0 0 .5px rgba(5,18,28,.9))}.mchip.legi{border-color:var(--mag);color:var(--mag);padding-left:9px;padding-right:9px}.mchip.legi svg{vertical-align:-4px}
 .ptitle.sticky{position:sticky;top:-1px;z-index:5;background:var(--panel);padding:8px 0 6px;margin-top:-8px;border-bottom:1px solid transparent}
 .ptbest{flex:none;display:flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:3px 10px 3px 3px;font:600 13px Barlow,sans-serif;cursor:pointer}.ptbest:empty{display:none}
 .pbs{color:#fff;border-radius:999px;min-width:28px;height:24px;display:grid;place-items:center;font:700 13px 'Barlow Semi Condensed',sans-serif;padding:0 5px}
@@ -3234,7 +3234,8 @@ function whyHTML(){
 
 /* ---------- Courants animés (Open-Meteo Marine, modèle Copernicus avec la marée, grille de points) ---------- */
 var CUR={on:false,data:null,hi:0,cv:null,ctx:null,parts:[],raf:0,t:null};
-const CUR_COL=[[.5,'#8cc4e0'],[1,'#3a96d0'],[2,'#1d5fa8'],[3,'#e8a200'],[99,'#c0136c']];
+/* couleurs vives et chaudes : elles ressortent sur le bleu et le blanc des cartes marines, avec un liseré sombre */
+const CUR_COL=[[.5,'#7dffb3'],[1,'#e8ff3a'],[2,'#ffb000'],[3,'#ff5a1f'],[99,'#ff1f8e']];
 const curColor=n=>{for(const [l,c] of CUR_COL)if(n<l)return c;return '#c0136c'};
 function toggleCur(on){
   CUR.on=on===undefined?!CUR.on:on;lsSet('etale.cur',CUR.on);
@@ -3280,13 +3281,13 @@ function startCur(){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const step=()=>{
     if(!CUR.on)return;const ctx=CUR.ctx,c=map.getSize();
-    ctx.globalCompositeOperation='destination-in';ctx.fillStyle='rgba(0,0,0,.93)';ctx.fillRect(0,0,c.x,c.y);ctx.globalCompositeOperation='source-over';
-    ctx.lineWidth=2.4;ctx.lineCap='round';
+    ctx.globalCompositeOperation='destination-in';ctx.fillStyle='rgba(0,0,0,.89)';ctx.fillRect(0,0,c.x,c.y);ctx.globalCompositeOperation='source-over';
+    ctx.lineCap='round';
     for(const p of CUR.parts){
       const ll=map.containerPointToLatLng([p.x,p.y]),cv=curAt(ll.lat,ll.lng);
       if(!cv||p.a>130){p.x=Math.random()*c.x;p.y=Math.random()*c.y;p.a=0;continue}
       const sc=.55,nx=p.x+cv.u*sc,ny=p.y-cv.v*sc;
-      ctx.strokeStyle=curColor(cv.kn);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(nx,ny);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(nx,ny);ctx.lineWidth=3;ctx.strokeStyle=curColor(cv.kn);ctx.stroke();
       p.x=nx;p.y=ny;p.a++;if(p.x<0||p.y<0||p.x>c.x||p.y>c.y)p.a=999;
     }
     if(!reduce)CUR.raf=requestAnimationFrame(step);

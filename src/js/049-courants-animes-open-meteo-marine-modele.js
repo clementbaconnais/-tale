@@ -1,6 +1,7 @@
 /* ---------- Courants animés (Open-Meteo Marine, modèle Copernicus avec la marée, grille de points) ---------- */
 var CUR={on:false,data:null,hi:0,cv:null,ctx:null,parts:[],raf:0,t:null};
-const CUR_COL=[[.5,'#8cc4e0'],[1,'#3a96d0'],[2,'#1d5fa8'],[3,'#e8a200'],[99,'#c0136c']];
+/* couleurs vives et chaudes : elles ressortent sur le bleu et le blanc des cartes marines, avec un liseré sombre */
+const CUR_COL=[[.5,'#7dffb3'],[1,'#e8ff3a'],[2,'#ffb000'],[3,'#ff5a1f'],[99,'#ff1f8e']];
 const curColor=n=>{for(const [l,c] of CUR_COL)if(n<l)return c;return '#c0136c'};
 function toggleCur(on){
   CUR.on=on===undefined?!CUR.on:on;lsSet('etale.cur',CUR.on);
@@ -46,13 +47,13 @@ function startCur(){
   const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
   const step=()=>{
     if(!CUR.on)return;const ctx=CUR.ctx,c=map.getSize();
-    ctx.globalCompositeOperation='destination-in';ctx.fillStyle='rgba(0,0,0,.93)';ctx.fillRect(0,0,c.x,c.y);ctx.globalCompositeOperation='source-over';
-    ctx.lineWidth=2.4;ctx.lineCap='round';
+    ctx.globalCompositeOperation='destination-in';ctx.fillStyle='rgba(0,0,0,.89)';ctx.fillRect(0,0,c.x,c.y);ctx.globalCompositeOperation='source-over';
+    ctx.lineCap='round';
     for(const p of CUR.parts){
       const ll=map.containerPointToLatLng([p.x,p.y]),cv=curAt(ll.lat,ll.lng);
       if(!cv||p.a>130){p.x=Math.random()*c.x;p.y=Math.random()*c.y;p.a=0;continue}
       const sc=.55,nx=p.x+cv.u*sc,ny=p.y-cv.v*sc;
-      ctx.strokeStyle=curColor(cv.kn);ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(nx,ny);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(p.x,p.y);ctx.lineTo(nx,ny);ctx.lineWidth=3;ctx.strokeStyle=curColor(cv.kn);ctx.stroke();
       p.x=nx;p.y=ny;p.a++;if(p.x<0||p.y<0||p.x>c.x||p.y>c.y)p.a=999;
     }
     if(!reduce)CUR.raf=requestAnimationFrame(step);
